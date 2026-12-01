@@ -1,0 +1,72 @@
+{
+  "cabecalho": [
+    "Poder Judiciário do Estado do Paraná",
+    "Comarca de ____________",
+    "Vara de Execuções Penais"
+  ],
+  "processo": {
+    "numero": "0000000-00.0000.8.16.0000",
+    "classe": "Agravo de Execução Penal",
+    "autor": "Ministério Público do Estado do Paraná",
+    "reu": "[NOME DO EXECUTADO]",
+    "vara": "Vara de Execuções Penais"
+  },
+  "decisao": {
+    "tipo": "decisão",
+    "data": "2026-10-01",
+    "movimento": "123.1"
+  },
+  "recurso_cabivel": "agravo_execucao",
+  "urgente": true,
+  "criterio_data_transito": "dia_seguinte",
+  "polos": [
+    {
+      "nome": "o Ministério Público",
+      "intimacoes": [
+        {
+          "destinatario": "Ministério Público",
+          "tipo": "eletronica",
+          "data_disponibilizacao": "2026-10-02",
+          "data_consulta": "2026-10-05"
+        }
+      ]
+    },
+    {
+      "nome": "a defesa",
+      "intimacoes": [
+        {
+          "destinatario": "Defensoria Pública",
+          "tipo": "eletronica",
+          "data_disponibilizacao": "2026-10-02",
+          "prazo_em_dobro": true
+        },
+        {
+          "destinatario": "Executado",
+          "tipo": "pessoal",
+          "data": "2026-10-08"
+        }
+      ]
+    }
+  ],
+  "calendario": {
+    "feriados_locais": [
+      {
+        "data": "2026-09-08",
+        "descricao": "Feriado municipal"
+      }
+    ],
+    "suspensoes": [
+      {
+        "inicio": "2026-10-15",
+        "fim": "2026-10-15",
+        "descricao": "Indisponibilidade do sistema (Decreto Judiciário nº __/2026)"
+      }
+    ]
+  },
+  "local": "Cidade",
+  "data_emissao": "2026-12-01",
+  "assinatura": {
+    "nome": "[Nome do servidor]",
+    "cargo": "Analista Judiciário"
+  }
+}
