@@ -256,7 +256,9 @@ def contar_prazo(ciencia: date, prazo: int, cal: Calendario) -> tuple[date, date
     inicio = cal.proximo_util(ciencia + timedelta(days=1))
     if inicio != ciencia + timedelta(days=1):
         seguinte = ciencia + timedelta(days=1)
-        motivo = cal.suspenso(seguinte) or "Súmula 310/STF"
+        motivos = {cal.suspenso(seguinte + timedelta(days=k))
+                   for k in range((inicio - seguinte).days)} - {None}
+        motivo = "; ".join(sorted(motivos | ({"Súmula 310/STF"} if not cal.dia_util(seguinte) or not motivos else set())))
         obs.append(f"Início do prazo deslocado para {br(inicio)} ({motivo}).")
     d, contados, suspensos = inicio, 1, 0
     while contados < prazo:
