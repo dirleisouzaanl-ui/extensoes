@@ -4,9 +4,9 @@
     {
       "id": "assistente-projudi",
       "nome": "Assistente PROJUDI",
-      "versao": "2.3.7",
+      "versao": "2.3.8",
       "data": "2026-12-10",
-      "arquivo": "assistente-projudi-2.3.7.zip",
+      "arquivo": "assistente-projudi-2.3.8.zip",
       "descricao": "Extensão do cartório no PROJUDI/TJPR: juntadas, prazos, mandados, ofícios, conclusões, SISBAJUD, RENAJUD, CNIB e PDFs. Certidão de preparo com o formulário \"Novo Cálculo de Prazo\" (regra da skill revisa-certidao-preparo) e atualização do calendário do TJPR (feriados, suspensões e prorrogações) a partir do link do Tribunal."
     },
     {
