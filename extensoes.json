@@ -1,13 +1,13 @@
 {
-  "atualizado": "2026-11-25",
+  "atualizado": "2026-12-10",
   "extensoes": [
     {
       "id": "assistente-projudi",
       "nome": "Assistente PROJUDI",
-      "versao": "2.3.3",
-      "data": "2026-11-25",
-      "arquivo": "assistente-projudi-2.3.3.zip",
-      "descricao": "Extensão do cartório no PROJUDI/TJPR: juntadas, prazos, mandados, ofícios, conclusões, SISBAJUD, RENAJUD, CNIB e PDFs. Certidão de preparo nos Modelos A/B/C, com autorrevisão e contagem dia a dia."
+      "versao": "2.3.4",
+      "data": "2026-12-10",
+      "arquivo": "assistente-projudi-2.3.4.zip",
+      "descricao": "Extensão do cartório no PROJUDI/TJPR: juntadas, prazos, mandados, ofícios, conclusões, SISBAJUD, RENAJUD, CNIB e PDFs. Certidão de preparo pela regra da skill revisa-certidao-preparo (Modelos A/B/C, autorrevisão e recontagem dia a dia)."
     },
     {
       "id": "projudi-renajud",
