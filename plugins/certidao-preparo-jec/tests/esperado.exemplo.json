@@ -1,0 +1,9 @@
+{
+ "_comentario": "Exemplo fictício do formato do gabarito. O gabarito real (tests/esperado.json) e os dossiês têm dados pessoais e ficam fora do repositório. Uma chave por processo (nome do arquivo do dossiê), uma entrada por recurso (seq. da JUNTADA DE PETIÇÃO DE INTERPOSIÇÃO DE RECURSO). Intimação pelo DJEN: \"DJEN disponibilização → publicação\".",
+ "0001234-56.2026.8.16.0048": [
+  {"seq": 42, "recorrente": "EMPRESA EXEMPLO S.A.", "modelo": "A", "intimacao": "16/11/2026", "dia1": "18/11/2026", "vencimento": "02/12/2026", "tempestivo": "TEMPESTIVO", "situacao": "REGULAR", "guia": "00000000-0", "data_pagamento": "25/11/2026", "valor": "100,00"}
+ ],
+ "0006543-21.2026.8.16.0048": [
+  {"seq": 55, "recorrente": "FULANA DE TAL", "modelo": "B", "intimacao": "DJEN 14/10/2026 → 15/10/2026", "dia1": "16/10/2026", "vencimento": "29/10/2026", "tempestivo": "INTEMPESTIVO"}
+ ]
+}

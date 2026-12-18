@@ -1,0 +1,4 @@
+# Dados pessoais: o gabarito real e os dossiês ficam fora do repositório.
+tests/esperado.json
+tests/dossies/
+__pycache__/

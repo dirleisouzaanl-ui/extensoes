@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Linha do tempo recursal — lê o dossiê do PROJUDI (texto do PDF "Navegar/Imprimir autos") e devolve JSON.
+
+Uso:  linha_tempo.py DOSSIE.(pdf|txt) [--todos]   → JSON em stdout
+      (--todos inclui todos os movimentos; sem ele, só os que importam à certidão de preparo)
+
+Não decide nada que dependa de leitura humana: marca "confirmar" onde a informação foi deduzida.
+"""
+import json, re, subprocess, sys
+
+DATA = r"\d{2}/\d{2}/\d{4}"
+ATO_MERITO = re.compile(r"HOMOLOGADA A DECIS[ÃA]O DO JUIZ LEIGO|^JULGAD[AO]|EXTINT[OA]|HOMOLOGAD[AO] (A |O )?(TRANSA|ACORDO|DESIST|RECONHEC|REN[ÚU]NCIA)|RESOLVIDO O M[ÉE]RITO|SENTEN[ÇC]A")
+ATO_EMBARGOS = re.compile(r"HOMOLOGADA A DECIS[ÃA]O DO JUIZ LEIGO|EMBARGOS DE DECLARA[ÇC][ÃA]O (N[ÃA]O )?(ACOLHIDOS|REJEITADOS|CONHECIDOS|PROVIDOS)|^JULGAD|ACOLHIDOS? EM PARTE|^OUTRAS DECIS")
+NAO_ATO = re.compile(r"^CONCLUSOS|^PROFERIDA DECIS[ÃA]O POR JUIZ LEIGO|^JUNTADA|^EXPEDI|^DECORRIDO|^CONFIRMADA|^LEITURA|^ATO ")
+
+
+def texto(caminho):
+    if caminho.lower().endswith(".pdf"):
+        return subprocess.run(["pdftotext", "-layout" if False else "-raw", caminho, "-"], capture_output=True, text=True).stdout
+    return open(caminho, encoding="utf-8", errors="replace").read()
+
+
+def partes(t):
+    cab = t[: t.find("Data: ")] if "Data: " in t else t[:6000]
+    out = []
+    for m in re.finditer(r"Tipo: (Promovente|Promovido|Requerente|Requerido|Autor|R[ée]u|Exequente|Executado|Terceiro[^\n]*)\n([^\n]+)\n(.*?)(?=\nNome:|\n\d{2}/\d{2}/\d{4} \d{2}:\d{2}\n|\Z)", cab, re.S):
+        advs = [{"oab": a, "nome": n.strip()} for a, n in re.findall(r"^(\d+[NA]-[A-Z]{2}) (.+)$", m.group(3), re.M)]
+        out.append({"tipo": m.group(1), "nome": m.group(2).strip(), "advogados": advs})
+    return out
+
+
+def tabela_intimacoes(bloco):
+    """Linhas da tabela 'Intimações' de um movimento CONFIRMADA/LEITURA."""
+    i = bloco.find("Status Leitor")
+    if i < 0:
+        return []
+    corpo = bloco[i + len("Status Leitor"):]
+    corpo = re.split(r"\nPROJUDI - Processo", corpo)[0]
+    linhas, atual = [], None
+    for ln in corpo.strip().split("\n"):
+        if re.fullmatch(r"(Promovente|Promovido|Requerente|Requerido|Autor|R[ée]u|Terceiro.*|Advogado.*|Exequente|Executado)", ln.strip()):
+            if atual: linhas.append(atual)
+            atual = {"polo": ln.strip(), "txt": ""}
+        elif atual is not None:
+            atual["txt"] += " " + ln.strip()
+    if atual: linhas.append(atual)
+    out = []
+    for l in linhas:
+        s = l["txt"].strip()
+        m = re.match(r"(.+?) (\d+ dias?(?: [úu]teis| corridos)?|\d+ de \w+ de \d{4}|-)\s+(Sim|N[ãa]o) (Sim|N[ãa]o) (Sim|N[ãa]o)\s*(.*)", s)
+        if not m:
+            out.append({"polo": l["polo"], "bruto": s}); continue
+        resto = m.group(6)
+        toks = re.findall(rf"{DATA}(?:\s+\d{{2}}:\d{{2}}(?::\d{{2}})?)?|(?<!\S)-(?!\S)", resto)[:4]
+        toks += ["-"] * (4 - len(toks))
+        pos = 0
+        for tk in toks:
+            pos = resto.find(tk, pos) + len(tk)
+        status = resto[pos:].strip()
+        out.append({"polo": l["polo"], "nome": m.group(1).strip(), "prazo": m.group(2), "leitura": toks[0], "cumprimento": toks[1],
+                    "decurso": toks[2], "renuncia": toks[3], "status_leitor": status})
+    return out
+
+
+def movimentos(t):
+    proc = re.search(r"Processo (\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4})", t)
+    blocos = []
+    # blocos normais
+    for m in re.finditer(rf"\nData: ({DATA})\nMovimenta[çc][ãa]o: (.+?)\n(.*?)PROJUDI - Processo: [\d.\-]+ - Ref\. mov\. (\d+)\.0", t, re.S):
+        blocos.append({"pos": m.start(), "seq": int(m.group(4)), "data": m.group(1), "mov": m.group(2).strip(), "corpo": m.group(3)})
+    # blocos com erro de exportação (sem seq)
+    for m in re.finditer(rf"Causa: Erro ao adicionar documento\nMovimenta[çc][ãa]o: ({DATA}) - (.+?)\n", t):
+        blocos.append({"pos": m.start(), "seq": None, "data": m.group(1), "mov": m.group(2).strip(), "corpo": "", "erro_exportacao": True})
+    blocos.sort(key=lambda b: b["pos"])
+    # seq dos blocos com erro: anterior + 1
+    for i, b in enumerate(blocos):
+        if b["seq"] is None:
+            ant = next((x["seq"] for x in reversed(blocos[:i]) if x["seq"]), 0)
+            b["seq"] = ant + 1; b["seq_deduzido"] = True
+    # textos de documentos (páginas "Ref. mov. N.k")
+    out = []
+    for b in blocos:
+        c = b.pop("corpo"); b.pop("pos")
+        # o título do movimento pode quebrar linha antes de "Complemento:"
+        cont = re.match(r"(.*?)\n(?=Complemento:|Por:|Intima[çc][õo]es|Rela[çc][ãa]o)", c, re.S)
+        if cont and cont.group(1).strip() and not cont.group(1).startswith(("Complemento", "Por")):
+            b["mov"] += " " + cont.group(1).strip().replace("\n", " ")
+        comp = re.search(r"Complemento: (.*?)\n(?=Por:)", c, re.S)
+        por = re.search(r"\nPor: (.+)", "\n" + c)
+        b["complemento"] = re.sub(r"\s+", " ", comp.group(1)).strip() if comp else ""
+        b["por"] = por.group(1).strip() if por else ""
+        b["arquivos"] = re.findall(r"^ • (.+)$", c, re.M)
+        it = tabela_intimacoes(c)
+        if it: b["intimacoes"] = it
+        r = re.search(r"\(seq\. (\d+)\)", b["complemento"])
+        if r: b["ref_seq"] = int(r.group(1))
+        e = re.search(r"evento de expedi[çc][ãa]o seq\. (\d+)", b["complemento"])
+        if e: b["ref_expedicao"] = int(e.group(1))
+        dj = re.search(rf"Veiculado no DJEN em ({DATA})", b["complemento"])
+        if dj: b["djen"] = dj.group(1)
+        ref = re.search(rf"Referente ao evento ([A-ZÀ-Ü0-9 ,\-/]+?) \(({DATA})\)", b["complemento"])
+        if ref: b["ref_evento"] = {"mov": ref.group(1).strip(), "data": ref.group(2)}
+        g = re.search(r"Guia de Recolhimento.*?N[ºo°] Documento: ([\d\-]+).*?Justi[çc]a Gratuita: (\w+).*?Valor da Guia: R\$ ([\d.,]+)(?: \((\w+)\))?(?:.*?Valor Recolhido: R\$ ([\d.,]+)(?: \((\w+)\))?)?", b["complemento"])
+        if g:
+            b["guia"] = {"numero": g.group(1), "justica_gratuita": g.group(2), "valor_guia": g.group(3),
+                         "situacao": g.group(6) or g.group(4) or "", "valor_recolhido": g.group(5) or ""}
+        pg = re.search(rf"Informa[çc][ãa]o de Pagamento.*?N[ºo°] Documento: ([\d\-]+).*?Valor da Guia: R\$ ([\d.,]+).*?Valor Recolhido: R\$ ([\d.,]+).*?Data do Pagamento:? ({DATA})(?:\s+(\d{{2}}:\d{{2}}(?::\d{{2}})?))?", b["complemento"])
+        if pg:
+            b["pagamento_guia"] = {"numero": pg.group(1), "valor_guia": pg.group(2), "valor_recolhido": pg.group(3),
+                                   "data_pagamento": pg.group(4), "hora_pagamento": pg.group(5) or ""}
+        # leitura informada no complemento (CONFIRMADA ... sem tabela)
+        lc = re.findall(rf"\(Pel[oa] (.+?)\((?:Leitura autom[áa]tica em |Lid[oa] em )?({DATA})(?: às (\d{{2}}:\d{{2}}))?\)\) em ({DATA})", b["complemento"])
+        if lc:
+            b["leituras_complemento"] = [{"leitor": x[0].strip(), "leitura": x[1] + (" " + x[2] if x[2] else ""),
+                                          "automatica": "autom" in b["complemento"].lower()} for x in lc]
+        md = re.search(rf"Mandado lido\(a\) em ({DATA}).*?Parte: (.+)$", b["complemento"])
+        if md:
+            b["leituras_complemento"] = [{"leitor": md.group(2).strip(), "leitura": md.group(1), "mandado": True}]
+        out.append(b)
+    return (proc.group(1) if proc else ""), out
+
+
+def textos_documento(t, seq, k="[1-9]"):
+    """Texto das páginas do documento N.k (k≥1) — petição, sentença etc."""
+    pags = re.split(r"\nPágina \d+\n", t)
+    return "\n".join(p for p in pags if re.search(rf"Ref\. mov\. {seq}\.{k}\b", p))
+
+
+PEDE_AJG = re.compile(r"(?is)(requer\w*|pleite\w*|pugna\w*|postula\w*|concess[ãa]o|deferimento|conceder|seja[mn]? (?:deferid|concedid)\w*)[^.;]{0,160}?(gratuidade|justi[çc]a gratuita|assist[êe]ncia judici[áa]ria gratuita|benef[íi]cios? da (?:justi[çc]a|assist))")
+
+
+def marcos(movs):
+    def eh(m, rx): return bool(rx.search(m["mov"])) and not NAO_ATO.search(m["mov"])
+    rec = [m for m in movs if "INTERPOSI" in m["mov"] and "RECURSO" in m["mov"]]
+    sent = next((m for m in movs if eh(m, ATO_MERITO)), None)
+    emb, dec = [], None
+    if sent:
+        emb = [m for m in movs if "EMBARGOS DE DECLARA" in m["mov"] and m["mov"].startswith("JUNTADA") and m["seq"] > sent["seq"]]
+        if emb:
+            dec = next((m for m in movs if m["seq"] > emb[-1]["seq"] and eh(m, ATO_EMBARGOS)), None)
+    base = dec or sent
+    rel = lambda m: base and m["seq"] > base["seq"] and (
+        m.get("ref_seq") == base["seq"] or m.get("erro_exportacao") or
+        (m.get("ref_evento") or {}).get("data") == base["data"] and (m.get("ref_evento") or {}).get("mov", "")[:20] == base["mov"][:20])
+    intim = [m for m in movs if rel(m) and re.search(r"EXPEDI[ÇC][ÃA]O DE INTIMA|CONFIRMADA A INTIMA|LEITURA DE INTIMA|DECORRIDO PRAZO|RENÚNCIA|Ren[úu]ncia", m["mov"] + " " + m["complemento"])]
+    guias = [m for m in movs if m.get("guia") or m.get("pagamento_guia")]
+    return {"sentenca": sent, "embargos": emb, "decisao_embargos": dec, "ato_base": base,
+            "intimacoes_ato_base": intim, "recursos": rec, "guias": guias}
+
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__); sys.exit(1)
+    t = "\n" + texto(sys.argv[1])
+    proc, movs = movimentos(t)
+    res = {"processo": proc, "partes": partes(t), "marcos": marcos(movs)}
+    for r in res["marcos"]["recursos"]:
+        doc = textos_documento(t, r["seq"])
+        r["texto_peticao"] = doc[:20000]
+        r["pagamentos_anexos"] = [{"data": d, "trecho": re.sub(r"\s+", " ", doc[max(0, k.start() - 80): k.end() + 40])}
+                                  for k in re.finditer(r"(?i)(?:data d[oe] pagamento|pago em|data da (?:transa[çc][ãa]o|opera[çc][ãa]o)|data do d[ée]bito|debitado em)\s*:?\s*(\d{2}/\d{2}/\d{4}(?:\s*(?:-|às)?\s*\d{2}:\d{2}(?::\d{2})?)?)", doc)
+                                  for d in [k.group(1)]]
+        r["guias_citadas"] = sorted(set(re.findall(r"\b\d{8}-\d\b", doc)))
+        pet = textos_documento(t, r["seq"], "1")
+        r["pede_gratuidade"] = [re.sub(r"\s+", " ", pet[max(0, k.start() - 60): k.end() + 60]) for k in PEDE_AJG.finditer(pet)][:3]
+    if "--todos" in sys.argv:
+        res["movimentos"] = movs
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

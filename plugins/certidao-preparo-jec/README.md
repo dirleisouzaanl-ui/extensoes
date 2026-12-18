@@ -1,0 +1,28 @@
+# certidao-preparo-jec
+
+Plugin com skills do Claude que lavram a certidão de tempestividade e preparo do Recurso Inominado no
+Juizado Especial Cível de Assis Chateaubriand (PROJUDI/TJPR), nos Modelos A, B e C, em etapas que podem
+ser conferidas uma a uma.
+
+| Skill | Faz |
+|---|---|
+| `certidao-preparo` | Entrada: recebe o dossiê, chama as etapas em ordem e entrega a certidão, o que deve ser confirmado e os pontos de atenção |
+| `linha-tempo-recursal` | Sentença, embargos e sua decisão, intimações com Data de Leitura, DJEN, recursos e guias |
+| `identifica-recorrente` | A parte de cada recurso, pela petição (rótulo ou qualificação antes de "vem… interpor") |
+| `verifica-preparo` | Modelo A/B/C, guia, data do pagamento, valor e prazo de 48 h |
+
+A contagem em dias úteis usa a regra e o calendário da skill `prazo-juizado-tjpr`, com uma cópia embutida em
+`skills/certidao-preparo/calendario/`.
+
+## Instalar
+
+Instale `plugins/certidao-preparo-jec-1.0.1.zip` como os plugins anteriores.
+
+## Testes
+
+```
+python3 tests/run_tests.py PASTA_DOS_DOSSIES --esperado PASTA_DOS_DOSSIES/esperado.json
+```
+
+Os dossiês e o gabarito real têm dados pessoais e não entram no repositório. O formato do gabarito está em
+`tests/esperado.exemplo.json`.

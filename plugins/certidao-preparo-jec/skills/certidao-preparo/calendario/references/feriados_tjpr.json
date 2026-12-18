@@ -1,0 +1,105 @@
+{
+  "_fonte": "Calendário da skill revisa-certidao-preparo (JEC de Assis Chateaubriand/TJPR). Atualizar a cada novo Decreto Judiciário do TJPR (publicado em nov/dez) — e, junto, o CALENDARIO de assets/prazo-juizado-tjpr.html e o da extensão (calendario.js).",
+  "_regras": {
+    "fixos": "Dias Não Úteis todo ano (foro fechado): pulam.",
+    "nao_uteis": "Dias Não Úteis do ano (foro fechado): pulam.",
+    "prorrogacoes": "Prorrogação de Prazo (foro aberto): CONTA como dia útil; só se cair no último dia o vencimento passa ao próximo dia útil (repete se o seguinte também for prorrogação).",
+    "recesso": "20/12 a 20/01 (art. 220 CPC): suspende; retomada no 1º dia útil após 20/01.",
+    "provisorios": "Anos com calendário provisório: avisar e conferir pontes e prorrogações no decreto.",
+    "fora_da_tabela": "Ano sem lista: só fins de semana, fixos e recesso — avisar 'Calendário local não disponível para o período.'",
+    "municipais": "16/07 e 20/08 (Assis Chateaubriand) são fixos, mas a lei municipal pode transferi-los: conferir a cada ano e acrescentar a data transferida em nao_uteis (ex.: 2024 tem 15/07 e 16/07). 22/08 não entra. 18/12 não é fixo: só no ano em que o decreto declarar."
+  },
+  "fixos": {
+    "01-01": "Confraternização Universal",
+    "04-21": "Tiradentes",
+    "05-01": "Dia do Trabalho",
+    "07-16": "Padroeira do Município (Assis Chateaubriand)",
+    "08-20": "Aniversário do Município (Assis Chateaubriand)",
+    "09-07": "Independência do Brasil",
+    "10-12": "Nossa Senhora Aparecida",
+    "11-02": "Finados",
+    "11-15": "Proclamação da República",
+    "11-20": "Consciência Negra",
+    "12-19": "Emancipação Política do Paraná",
+    "12-24": "Véspera de Natal",
+    "12-25": "Natal",
+    "12-31": "Véspera de Ano Novo"
+  },
+  "nao_uteis": {
+    "2024": {
+      "2024-02-12": "Carnaval",
+      "2024-02-13": "Carnaval",
+      "2024-03-28": "Quinta-feira Santa",
+      "2024-03-29": "Paixão de Cristo",
+      "2024-05-30": "Corpus Christi",
+      "2024-05-31": "Dia Não Útil",
+      "2024-07-15": "Dia Não Útil",
+      "2024-12-18": "Dia do Funcionário Público (transferido)"
+    },
+    "2025": {
+      "2025-03-03": "Véspera de Carnaval",
+      "2025-03-04": "Carnaval",
+      "2025-04-17": "Quinta-feira Santa",
+      "2025-04-18": "Paixão de Cristo",
+      "2025-05-02": "Decreto Judiciário nº 127/2025",
+      "2025-06-19": "Corpus Christi",
+      "2025-06-20": "Decreto Judiciário nº 645/2024",
+      "2025-10-27": "Decreto Judiciário nº 127/2025",
+      "2025-10-28": "Dia do Funcionário Público",
+      "2025-11-21": "Decreto Judiciário nº 127/2025",
+      "2025-12-18": "Dia da Justiça (por transferência)"
+    },
+    "2026": {
+      "2026-02-16": "Véspera de Carnaval",
+      "2026-02-17": "Carnaval",
+      "2026-04-02": "Quinta-feira Santa",
+      "2026-04-03": "Paixão de Cristo",
+      "2026-04-20": "Decreto Judiciário nº 621/2025",
+      "2026-06-04": "Corpus Christi",
+      "2026-06-05": "Decreto Judiciário nº 621/2025",
+      "2026-10-30": "Dia do Servidor Público",
+      "2026-12-18": "Dia da Justiça (08/12, transferido)"
+    },
+    "2027": {
+      "2027-02-08": "Carnaval",
+      "2027-02-09": "Carnaval",
+      "2027-03-25": "Quinta-feira Santa",
+      "2027-03-26": "Paixão de Cristo",
+      "2027-05-27": "Corpus Christi",
+      "2027-10-28": "Dia do Servidor Público"
+    }
+  },
+  "prorrogacoes": {
+    "2024": [
+      "2024-04-23",
+      "2024-06-21",
+      "2024-07-24",
+      "2024-10-16"
+    ],
+    "2025": [
+      "2025-01-31",
+      "2025-04-04",
+      "2025-05-23",
+      "2025-05-29",
+      "2025-09-02",
+      "2025-10-21",
+      "2025-10-22",
+      "2025-10-23",
+      "2025-10-24"
+    ],
+    "2026": [
+      "2026-03-13",
+      "2026-04-27",
+      "2026-05-11",
+      "2026-06-16",
+      "2026-06-29",
+      "2026-09-01",
+      "2026-12-10",
+      "2026-12-14"
+    ],
+    "2027": []
+  },
+  "provisorios": [
+    2027
+  ]
+}

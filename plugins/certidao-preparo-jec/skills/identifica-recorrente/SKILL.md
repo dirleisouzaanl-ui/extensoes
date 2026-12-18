@@ -1,0 +1,27 @@
+---
+name: identifica-recorrente
+description: Identifica a parte recorrente de cada JUNTADA DE PETIÇÃO DE INTERPOSIÇÃO DE RECURSO no PROJUDI (TJPR) — pela qualificação na petição ("X, já qualificada…, vem… interpor"), pelo rótulo "Recorrente:" e, só como indício, pelo advogado que juntou. Etapa 2 da certidao-preparo.
+---
+
+# Identifica o recorrente
+
+```bash
+python3 -I ../linha-tempo-recursal/scripts/linha_tempo.py DOSSIE > lt.json
+python3 -I scripts/recorrente.py lt.json
+```
+
+## Ordem de prova
+
+1. **Rótulo** "Recorrente: X  Recorrido: Y" no topo da petição.
+2. **Qualificação**: a parte nomeada entre o nº do processo e o "vem… interpor/oferecer/apresentar".
+   Casa com o cadastro pelo nome completo ou pela maioria das palavras fortes.
+3. **Advogado que juntou** (campo "Por:") → a parte que ele representa no cadastro. **Só indício**: a parte pode
+   ter vários advogados e o advogado pode representar mais de uma parte. Sai sempre com `confirmar`.
+
+Nunca deduzir o recorrente por quem perdeu a ação, pela posição de autor/réu ou pelo "Leitor" da intimação.
+
+## Saída
+
+`recorrente` (nome do cadastro), `fonte`, `nome_na_peticao` (quando difere do cadastro — ex.: petição de
+"NU PAGAMENTOS S.A." com a parte cadastrada como "NU HOLDINGS LTD."), `alerta` e `confirmar`.
+Duas petições da mesma parte = recurso + aditamento (a certidão é uma só).

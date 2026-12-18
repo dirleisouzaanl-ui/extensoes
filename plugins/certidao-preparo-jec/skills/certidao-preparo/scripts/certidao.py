@@ -1,0 +1,232 @@
+#!/usr/bin/env python3
+"""Certidão de preparo do Recurso Inominado — JEC Assis Chateaubriand/TJPR. Orquestra as etapas:
+
+  1 linha-tempo-recursal  → sentença, embargos, decisão dos embargos, intimações, recursos, guias
+  2 identifica-recorrente → parte de cada recurso (petição > intimação cumprida > advogado)
+  3 intimação do recorrente (Data de Leitura | ciência tácita | DJEN) + contagem (prazo-juizado-tjpr)
+  4 verifica-preparo      → Modelo A/B/C, guia, 48 h
+  5 redige o texto do modelo (references/modelos.md), sem alterar nenhuma palavra fixa
+
+Uso:  certidao.py DOSSIE.(pdf|txt) [--json] [--prazo CAMINHO/prazo.py]
+Saída: uma certidão por recorrente + "CONFIRMAR" (o que foi deduzido) + pontos de atenção.
+"""
+import glob, importlib.util, json, os, re, subprocess, sys, tempfile, unicodedata
+from datetime import date, timedelta
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+SK = os.path.normpath(os.path.join(AQUI, "..", ".."))
+PY = sys.executable
+
+
+def etapa(script, *args):
+    r = subprocess.run([PY, "-I", os.path.join(SK, script), *args], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit(f"Falha em {script}:\n{r.stderr}")
+    return json.loads(r.stdout)
+
+
+def acha_prazo(explicito=None):
+    cands = [explicito, os.environ.get("PRAZO_TJPR"), os.path.join(AQUI, "..", "calendario", "scripts", "prazo.py")]
+    for raiz in [os.path.join(SK, ".."), os.path.expanduser("~/.claude"), os.getcwd()]:
+        cands += glob.glob(os.path.join(raiz, "**", "prazo-juizado-tjpr", "scripts", "prazo.py"), recursive=True)
+    def carrega(c):
+        try:
+            spec = importlib.util.spec_from_file_location("prazo", c); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+            return mod if all(hasattr(mod, f) for f in ("calcular", "util", "prox_util", "parse")) else None
+        except Exception:
+            return None
+    if explicito:
+        mod = carrega(explicito)
+        if not mod: sys.exit(f"{explicito} não é um prazo.py compatível (versão antiga?).")
+        return mod, explicito
+    def tam(c):  # entre as versões compatíveis, a de calendário mais completo
+        try: return os.path.getsize(os.path.join(os.path.dirname(c), "..", "references", "feriados_tjpr.json"))
+        except OSError: return 0
+    ok = sorted({c for c in cands if c and os.path.isfile(c)}, key=tam, reverse=True)
+    for c in ok:
+        mod = carrega(c)
+        if mod:
+            return mod, c
+    sys.exit("Não achei um prazo.py compatível da skill prazo-juizado-tjpr (atualize-a ou use --prazo CAMINHO).")
+
+
+def norm(s):
+    s = unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode().upper()
+    return re.sub(r"[^A-Z0-9 ]", " ", s).split()
+
+
+def mesma(a, b):
+    A, B = [w for w in norm(a) if len(w) > 2], [w for w in norm(b) if len(w) > 2]
+    return bool(A) and bool(B) and (set(A) <= set(B) or set(B) <= set(A) or len(set(A) & set(B)) >= max(2, min(len(A), len(B)) - 1))
+
+
+def d(s):
+    a, b, c = map(int, s[:10].split("/")); return date(c, b, a)
+
+
+def br(x): return x.strftime("%d/%m/%Y")
+
+
+def intimacao(m, nome, P):
+    """Data de leitura do recorrente quanto ao ato-base. Devolve dict com tipo leitura|tacita|djen."""
+    base = m["ato_base"]
+    ints = m["intimacoes_ato_base"]
+    for i in ints:
+        for row in i.get("intimacoes", []):
+            if mesma(row.get("nome", ""), nome) and row.get("leitura", "-") != "-":
+                return {"tipo": "leitura", "data": row["leitura"][:10], "seq": i["seq"], "leitor": row.get("status_leitor", "")}
+        for lc in i.get("leituras_complemento", []):
+            if mesma(lc["leitor"], nome):
+                return {"tipo": "leitura", "data": lc["leitura"][:10], "seq": i["seq"]}
+    erros = [i for i in ints if i.get("erro_exportacao")]
+    nas_tabelas = any(i.get("intimacoes") for i in ints)
+    if erros:
+        exp = next((i for i in erros if "EXPEDI" in i["mov"]), erros[0])
+        conf = next((i for i in erros if "CONFIRMADA" in i["mov"] or "LEITURA" in i["mov"]), None)
+        dez = d(exp["data"]) + timedelta(days=10)
+        tac = dez if P.util(dez) else P.prox_util(dez)
+        mov_dia = "" if tac == dez else f"; como não é dia útil, vale o 1º dia útil seguinte, {br(tac)}"
+        r = {"tipo": "tacita", "data": br(tac), "seq": (conf or exp)["seq"], "confirmar": True,
+             "obs": f"A tabela de intimações (mov. {', '.join(str(e['seq']) for e in erros)}) não foi exportada (\"Erro ao adicionar documento\"). "
+                    f"Usei a ciência tácita: expedição em {exp['data']} + 10 dias corridos = {br(dez)}{mov_dia} (art. 5º, §§ 2º e 3º, Lei 11.419/06). "
+                    f"Conferir a \"Data de Leitura\" no + do mov. {(conf or exp)['seq']}."}
+        if conf and d(conf["data"]) < tac:
+            r["obs"] += f" A confirmação foi lançada em {conf['data']}: se houve leitura nesse dia, a data muda."
+        return r
+    if base.get("djen") and not any(mesma(row.get("nome", ""), nome) for i in ints for row in i.get("intimacoes", [])):
+        disp = d(base["djen"]); pub = P.prox_util(disp)
+        return {"tipo": "djen", "disponibilizacao": br(disp), "publicacao": br(pub), "seq": base["seq"],
+                "obs": f"{nome} não consta da intimação pelo portal: vale a publicação no DJEN (Tema 1.180/STJ). Conferir se saiu em nome do advogado."}
+    return {"tipo": None, "confirmar": True, "obs": "Não achei a intimação do recorrente: informar a Data de Leitura."}
+
+
+def contar(P, it):
+    if it["tipo"] == "djen":
+        r = P.calcular(P.parse(it["publicacao"]))
+    elif it.get("data"):
+        lei = P.parse(it["data"]); r = P.calcular(P.prox_util(lei), leitura=lei)
+    else:
+        return None
+    return r
+
+
+MODELOS = open(os.path.join(AQUI, "..", "references", "modelos.md"), encoding="utf-8").read()
+
+
+def modelo(letra):
+    t = re.search(rf"<!-- MODELO {letra} -->\n```\n(.*?)```", MODELOS, re.S).group(1)
+    return t
+
+
+def redige(proc, m, rc, pr, it, cont, recursos):
+    L = pr["modelo"]; nome = rc["recorrente"]
+    sent, dec, emb = m["sentenca"], m["decisao_embargos"], m["embargos"]
+    seqs = lambda xs: " e ".join(str(x["seq"]) for x in xs) if len(xs) < 3 else ", ".join(str(x["seq"]) for x in xs[:-1]) + " e " + str(xs[-1]["seq"])
+    venc = br(cont["vencimento"]); dia1 = br(cont["dia1"])
+    if cont.get("retomada"):
+        venc += f", observada a suspensão do recesso forense (20/12 a 20/01), com retomada em {br(cont['retomada'])}"
+    interp = d(pr["interposicao"]); tempest = "TEMPESTIVO" if interp <= cont["vencimento"] else "INTEMPESTIVO"
+    r = recursos[rc["seq"]]
+    txt = modelo(L)
+    rep = {"[Número do Processo]": proc, "[Nome do Recorrente]": nome, "[Data da Sentença]": sent["data"],
+           "[Data da decisão dos embargos]": dec["data"] if dec else "", "[Dia 1]": dia1, "[Dia 10]": venc,
+           "[Data da Interposição]": pr["interposicao"], "[TEMPESTIVO/INTEMPESTIVO]": tempest,
+           "[Guia FUNJUS]": pr.get("guia", ""), "[Data do Pagamento]": pr.get("data_pagamento", ""), "[Valor]": pr.get("valor", ""),
+           "[REGULAR/IRREGULAR]": pr.get("situacao") or "", "[Data da Intimação]": it.get("data", ""),
+           "[Data da disponibilização]": it.get("disponibilizacao", ""), "[Data da publicação]": it.get("publicacao", ""),
+           "[Sentença/Decisão]": "Sentença", "[Data]": sent["data"]}
+    linhas = txt.split("\n"); out = []
+    for ln in linhas:
+        if ln.startswith("Opostos embargos") and not (emb and dec):
+            continue
+        if "deu-se pela publicação" in ln and it["tipo"] != "djen":
+            continue
+        if ("foi confirmada em" in ln or "ocorreu em" in ln) and it["tipo"] == "djen":
+            continue
+        # mov. seq. [N] na ordem em que aparecem
+        if "[N]" in ln:
+            if ln.startswith("CERTIFICO") and ("Sentença" in ln or "[Sentença" in ln) and "interpos" not in ln:
+                ln = ln.replace("[N]", str(sent["seq"]), 1)
+            elif ln.startswith("Opostos"):
+                ln = ln.replace("[N]", seqs(emb), 1).replace("[N]", str(dec["seq"]), 1)
+            elif "intimação do" in ln.lower():
+                ln = ln.replace("[N]", str(it["seq"]), 1)
+            elif "interpos" in ln:
+                ln = ln.replace("[N]", str(rc["seq"]), 1)
+        if "deu-se pela publicação da Sentença" in ln and dec:
+            ln = ln.replace("da Sentença", "da decisão dos embargos")
+        for k, v in rep.items():
+            ln = ln.replace(k, v)
+        out.append(ln)
+    texto = re.sub(r"\n{3,}", "\n\n", "\n".join(out)).strip()
+    sobra = re.findall(r"\[[^\]]+\]", texto)
+    return texto, tempest, sobra
+
+
+def main():
+    a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    if not a: print(__doc__); sys.exit(1)
+    pz = sys.argv[sys.argv.index("--prazo") + 1] if "--prazo" in sys.argv else None
+    P, caminho_prazo = acha_prazo(pz)
+    tmp = tempfile.mkdtemp()
+    lt = etapa("linha-tempo-recursal/scripts/linha_tempo.py", a[0])
+    json.dump(lt, open(f"{tmp}/lt.json", "w"), ensure_ascii=False)
+    rcs = etapa("identifica-recorrente/scripts/recorrente.py", f"{tmp}/lt.json")
+    json.dump(rcs, open(f"{tmp}/rc.json", "w"), ensure_ascii=False)
+    prs = {p["seq"]: p for p in etapa("verifica-preparo/scripts/preparo.py", f"{tmp}/lt.json", f"{tmp}/rc.json")}
+    m = lt["marcos"]; recursos = {r["seq"]: r for r in m["recursos"]}
+    res = []
+    if not m["sentenca"]:
+        sys.exit("Não achei a sentença no dossiê.")
+    if m["embargos"] and not m["decisao_embargos"]:
+        print("Há embargos de declaração ainda não julgados: não há contagem do prazo recursal."); return
+    for rc in rcs:
+        pr = prs[rc["seq"]]
+        if pr.get("aditamento_de"):
+            res.append({"seq": rc["seq"], "aditamento_de": pr["aditamento_de"], "pontos": pr["pontos"]}); continue
+        it = intimacao(m, rc["recorrente"] or "", P)
+        cont = contar(P, it)
+        item = {"seq": rc["seq"], "recorrente": rc["recorrente"], "modelo": pr["modelo"], "intimacao": it, "recorrente_info": rc,
+                "preparo": pr, "confirmar": [], "pontos": list(pr["pontos"])}
+        if rc.get("confirmar"): item["confirmar"].append(f"Recorrente: {rc['fonte']}. {rc.get('alerta', '')}".strip())
+        if rc.get("nome_na_peticao"): item["pontos"].append(f"Na petição a parte se qualifica como \"{rc['nome_na_peticao']}\"; no cadastro do PROJUDI, \"{rc['recorrente']}\". A certidão usa o cadastro; acrescente o nome da petição se preferir.")
+        if it.get("confirmar"): item["confirmar"].append(it["obs"])
+        elif it.get("obs"): item["pontos"].append(it["obs"])
+        if cont:
+            texto, tempest, sobra = redige(lt["processo"], m, rc, pr, it, cont, recursos)
+            item.update(certidao=texto, tempestivo=tempest, dia1=br(cont["dia1"]), vencimento=br(cont["vencimento"]),
+                        contagem=[x["texto"] + (f"  [{x['contagem']}]" if x["contagem"] else "") for x in cont["linhas"]])
+            if sobra: item["confirmar"].append("Campos sem preenchimento: " + ", ".join(sobra))
+            item["pontos"] += [f"Dias não úteis no prazo: {'; '.join(cont['pulados'])}."] if cont["pulados"] else []
+            item["pontos"] += cont["avisos"]
+            if d(pr["interposicao"]) < d(m["ato_base"]["data"]):
+                item["pontos"].append(f"Recurso interposto em {pr['interposicao']}, antes da decisão que encerrou o prazo ({m['ato_base']['data']}): tempestivo mesmo antecipado (art. 218, § 4º, CPC).")
+            dec = [i for i in m["intimacoes_ato_base"] if i["mov"].startswith("DECORRIDO PRAZO") and mesma(i["mov"].replace("DECORRIDO PRAZO DE", ""), rc["recorrente"] or "")]
+            for x in dec:
+                fim = P.parse(x["data"]) - timedelta(days=1)
+                while not P.util(fim): fim -= timedelta(days=1)
+                if fim != cont["vencimento"]:
+                    muda = (d(pr["interposicao"]) <= fim) != (item["tempestivo"] == "TEMPESTIVO")
+                    item["confirmar" if muda else "pontos"].append(
+                        f"O PROJUDI lançou o decurso em {x['data']} (mov. {x['seq']}): pela contagem do sistema o prazo acabou em {br(fim)}; pela regra da certidão, em {br(cont['vencimento'])}."
+                        + (" O RESULTADO MUDA conforme a regra: conferir." if muda else " O resultado é o mesmo."))
+        for e in m["embargos"]:
+            item.setdefault("embargos", []).append({"seq": e["seq"], "data": e["data"], "por": e["por"]})
+        res.append(item)
+    out = {"processo": lt["processo"], "prazo_py": caminho_prazo,
+           "sentenca": {k: m["sentenca"][k] for k in ("seq", "data", "mov")},
+           "decisao_embargos": {k: m["decisao_embargos"][k] for k in ("seq", "data", "mov")} if m["decisao_embargos"] else None,
+           "certidoes": res}
+    if "--json" in sys.argv:
+        print(json.dumps(out, ensure_ascii=False, indent=1, default=str)); return
+    for c in res:
+        if c.get("aditamento_de"):
+            print(f"\n(Mov. {c['seq']}: aditamento do recurso do mov. {c['aditamento_de']}; vai na mesma certidão.)"); continue
+        print("\n" + "=" * 70 + f"\nRECORRENTE: {c['recorrente']} — Modelo {c['modelo']} — mov. {c['seq']}\n" + "=" * 70)
+        print(c.get("certidao", "(sem certidão: falta a data da intimação)"))
+        if c["confirmar"]: print("\nCONFIRMAR ANTES DE ASSINAR:"); [print(" -", x) for x in c["confirmar"]]
+        if c["pontos"]: print("\nPontos de atenção:"); [print(" -", x) for x in c["pontos"]]
+
+
+if __name__ == "__main__":
+    main()
