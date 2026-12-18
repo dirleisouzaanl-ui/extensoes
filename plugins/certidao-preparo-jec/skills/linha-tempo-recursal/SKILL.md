@@ -45,4 +45,7 @@ Aceita dossiê que começa numa movimentação (gerado assim no PROJUDI ou com `
 
 - O dossiê traz só a **data** dos movimentos, não a hora.
 - Comprovantes em imagem não têm texto: a data do pagamento vem do PROJUDI ou fica para conferir.
-- PDF: usa `pdftotext -raw`. Se a extração sair vazia (PDF digitalizado), peça o texto colado.
+- PDF: usa `pdftotext -raw` (pacote poppler-utils); as quebras de página (\f) e o espaço duro são removidos antes da
+  leitura. Se a extração sair vazia (PDF digitalizado), peça o texto colado.
+- Anexos do recurso: guias citadas (nº com ou sem zeros à esquerda), datas de pagamento ("pago em", "pagamento
+  realizado em") e CPF/CNPJ citados (`cpf_cnpj_citados`), usados pelas etapas 2 e 4.

@@ -17,7 +17,9 @@ def norm(s):
     return re.sub(r"[^A-Z0-9 ]", " ", re.sub(r"\s+", " ", s)).strip()
 
 
-GENERICO = {"SA", "S A", "LTDA", "DO", "DA", "DE", "BRASIL", "BANCO", "INSTITUICAO", "PAGAMENTO", "PAGAMENTOS", "SERVICOS", "ME", "EIRELI"}
+GENERICO = {"SA", "S A", "LTDA", "DO", "DA", "DE", "BRASIL", "BANCO", "INSTITUICAO", "PAGAMENTO", "PAGAMENTOS", "SERVICOS", "ME", "EIRELI",
+            "SOCIEDADE", "CREDITO", "DIRETO", "FINANCEIRA", "FINANCIAMENTO", "INVESTIMENTO", "INVESTIMENTOS", "CARTAO", "CARTOES",
+            "SEGUROS", "COMERCIO", "EMPRESA", "ADMINISTRADORA", "PARTICIPACOES", "CIA", "COMPANHIA"}
 
 
 def chaves(nome):
@@ -26,13 +28,27 @@ def chaves(nome):
     return n, fortes
 
 
+def espacado(s):
+    """Nome com letras espaçadas pelo PDF ("A C M E S O C I E D A D E"): não serve para comparar."""
+    tk = s.split()
+    return len(tk) >= 4 and sum(len(x) == 1 for x in tk) > 0.6 * len(tk)
+
+
+def peca_principal(r):
+    """Só a peça N.1 (a petição): guia e comprovante anexos trazem outros rótulos "Recorrente/Recorrido"."""
+    txt = r.get("texto_peticao", "")
+    fim = [m.end() for m in re.finditer(rf"Ref\. mov\. {r['seq']}\.1\b[^\n]*", txt)]
+    return txt[:fim[-1]] if fim else txt
+
+
 def nome_qualificado(txt):
-    """Nome da parte qualificada no início da petição: entre o nº do processo e a 1ª vírgula/parêntese."""
+    """Nome da parte qualificada no início da petição: rótulo "Recorrente:" ou o trecho entre o nº do processo e o
+    "vem"/"já qualificada"/"interpor", até a 1ª vírgula/parêntese."""
     t = re.sub(r"\s+", " ", txt)[:10000]
     rot = re.search(r"(?i)recorrente\s*:\s*(.{3,120}?)\s+recorrid[oa]s?\s*:", t[:6000])
-    if rot:
+    if rot and not espacado(rot.group(1)):
         return rot.group(1).strip(" ,")
-    v = re.search(r"\b(v[eê]m|v[eê]em)\b[ ,]", t, re.I)
+    v = re.search(r"\b(v[eê]m|v[eê]em)\b[ ,]|\bj[áa] qualificad|\binterpor\b", t, re.I)
     fim = v.start() if v else len(t)
     procs = list(re.finditer(r"(?i)(processo|autos)\s*(n[º°o.]*|n\.?\s*[º°])?\s*:?\s*\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4}", t[:fim]))
     ini = procs[-1].end() if procs else max(0, fim - 400)
@@ -64,10 +80,18 @@ def main():
     partes = j["partes"]
     saida = []
     for r in j["marcos"]["recursos"]:
-        nome_pet = nome_qualificado(r.get("texto_peticao", ""))
+        nome_pet = nome_qualificado(peca_principal(r))
         pet, como = casa(nome_pet, partes) if nome_pet else (None, "")
         adv = pelo_advogado(r["por"], partes)
+        # CPF/CNPJ do cadastro citado nos documentos do recurso (petição, guia, comprovante): vale se só uma parte aparece
+        por_doc = [p for p in partes if p.get("cpf_cnpj") and p["cpf_cnpj"] in r.get("cpf_cnpj_citados", [])]
         res = {"seq": r["seq"], "data": r["data"], "juntado_por": r["por"], "complemento": r.get("complemento", "")}
+        if pet and como == "nome parcial" and len(por_doc) == 1 and por_doc[0] is not pet:
+            pet, como = por_doc[0], "CPF/CNPJ dos documentos do recurso; o nome escrito difere do cadastro"
+        elif pet and len(por_doc) == 1 and por_doc[0] is pet:
+            como += "; mesmo CPF/CNPJ do cadastro"
+        elif not pet and len(por_doc) == 1:
+            pet, como = por_doc[0], "CPF/CNPJ dos documentos do recurso; o nome escrito difere do cadastro"
         if pet:
             res.update(recorrente=pet["nome"], polo=pet["tipo"], fonte="petição de interposição (" + como + ")")
         elif len(adv) == 1:

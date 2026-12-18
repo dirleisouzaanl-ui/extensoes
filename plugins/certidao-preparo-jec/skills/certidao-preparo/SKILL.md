@@ -34,9 +34,15 @@ também `calendario/references/feriados_tjpr.json`.
 
 ## Intimação do recorrente (etapa 3)
 
-1. **Data de Leitura** na tabela da intimação do ato-base (inclui leitura automática). mov. seq. = a CONFIRMADA/LEITURA.
+1. **Data de Leitura** na tabela da intimação do ato-base (inclui leitura automática). mov. seq. = a CONFIRMADA/LEITURA
+   (a mesma tabela aparece no + da expedição e no + da confirmação; cita-se a confirmação).
 2. **Tabela não exportada** ("Erro ao adicionar documento"): ciência tácita = expedição + 10 dias corridos; se cair
-   em dia não útil, o 1º dia útil seguinte (art. 5º, §§ 2º e 3º, Lei 11.419/06). Sempre vai para **CONFIRMAR**.
+   em dia não útil, o 1º dia útil seguinte (art. 5º, §§ 2º e 3º, Lei 11.419/06). Sempre vai para **CONFIRMAR**, com:
+   - **conferência pelo decurso**: o "DECORRIDO PRAZO DE [recorrente]" sai no dia seguinte ao fim do prazo contado
+     pelo PROJUDI (Dia 1 = 1º dia útil após a ciência). Se bate com a ciência tácita, diz isso (e quando sairia se a
+     leitura fosse na data da confirmação); se não bate, **ATENÇÃO** com a ciência que corresponde ao decurso;
+   - **confirmação anterior à data tácita, sem decurso do recorrente**: a confirmação pode ser de outra parte; se uma
+     leitura nessa data mudar o resultado, sai "o RESULTADO MUDA" com o termo final alternativo.
 3. **Recorrente fora da intimação pelo portal**: DJEN (Tema 1.180/STJ) — publicação = 1º dia útil após a
    disponibilização; usa a linha "deu-se pela publicação… no DJEN".
 4. Embargos julgados: conta da intimação da decisão dos embargos (art. 50). Embargos pendentes: não há contagem.

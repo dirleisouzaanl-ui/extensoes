@@ -92,6 +92,11 @@ def main():
                 pag = g.get("data_pagamento") or next((p["data"][:10] for p in r.get("pagamentos_anexos", [])), "")
                 if not g.get("data_pagamento") and pag:
                     res["pontos"].append(f"Data do pagamento ({pag}) lida no comprovante anexado ao recurso; o PROJUDI não informou.")
+                outras = sorted({p["data"][:10] for p in r.get("pagamentos_anexos", [])} - {pag}, key=d)
+                if g.get("data_pagamento") and outras:
+                    ok = all(d(x) <= interp + timedelta(days=2) for x in outras + [pag])
+                    res["pontos"].append(f"O PROJUDI informa o pagamento em {pag}; o comprovante anexado ao recurso diz {', '.join(outras)}. "
+                                         + ("As duas datas cabem no prazo de 48 h: o resultado não muda." if ok else "Conferir: uma das datas passa das 48 h."))
                 res.update(modelo="A", guia=g["numero"], data_pagamento=pag, valor=g.get("valor_recolhido") or g.get("valor_guia", ""),
                            valor_guia=g.get("valor_guia", ""), guia_detalhe=g)
                 # comprovação: anexos do recurso ou informação de pagamento no PROJUDI

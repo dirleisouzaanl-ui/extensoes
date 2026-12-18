@@ -16,7 +16,7 @@ A contagem em dias úteis usa a regra e o calendário da skill `prazo-juizado-tj
 
 ## Instalar
 
-Instale `plugins/certidao-preparo-jec-1.1.0.zip` como os plugins anteriores.
+Instale `plugins/certidao-preparo-jec-1.1.1.zip` como os plugins anteriores.
 
 ## Dossiê parcial
 

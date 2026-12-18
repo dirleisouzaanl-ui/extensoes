@@ -23,8 +23,11 @@ NAO_ATO = re.compile(r"^CONCLUSOS|^PROFERIDA DECIS[ÃA]O POR JUIZ LEIGO|^JUNTADA
 
 def texto(caminho):
     if caminho.lower().endswith(".pdf"):
-        return subprocess.run(["pdftotext", "-layout" if False else "-raw", caminho, "-"], capture_output=True, text=True).stdout
-    return open(caminho, encoding="utf-8", errors="replace").read()
+        t = subprocess.run(["pdftotext", "-raw", caminho, "-"], capture_output=True, text=True).stdout
+    else:
+        t = open(caminho, encoding="utf-8", errors="replace").read()
+    # o pdftotext marca cada página com \f (form feed) no início da linha "Data: …"; texto copiado de PDF pode trazer \r e espaço duro
+    return t.replace("\r\n", "\n").replace("\r", "\n").replace("\f", "").replace("\u00a0", " ")
 
 
 def partes(t):
@@ -32,7 +35,8 @@ def partes(t):
     out = []
     for m in re.finditer(r"Tipo: (Promovente|Promovido|Requerente|Requerido|Autor|R[ée]u|Exequente|Executado|Terceiro[^\n]*)\n([^\n]+)\n(.*?)(?=\nNome:|\n\d{2}/\d{2}/\d{4} \d{2}:\d{2}\n|\Z)", cab, re.S):
         advs = [{"oab": a, "nome": n.strip()} for a, n in re.findall(r"^(\d+[NA]-[A-Z]{2}) (.+)$", m.group(3), re.M)]
-        out.append({"tipo": m.group(1), "nome": m.group(2).strip(), "advogados": advs})
+        doc = re.search(r"CPF/CNPJ:\s*(\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2})", m.group(3))
+        out.append({"tipo": m.group(1), "nome": m.group(2).strip(), "advogados": advs, "cpf_cnpj": doc.group(1) if doc else ""})
     return out
 
 
@@ -101,7 +105,7 @@ def movimentos(t):
         por = re.search(r"\nPor: (.+)", "\n" + c)
         b["complemento"] = re.sub(r"\s+", " ", comp.group(1)).strip() if comp else ""
         b["por"] = por.group(1).strip() if por else ""
-        b["arquivos"] = re.findall(r"^ • (.+)$", c, re.M)
+        b["arquivos"] = [x.strip() for x in re.findall(r"^\s*•\s*(.+)$", c, re.M)]
         it = tabela_intimacoes(c)
         if it: b["intimacoes"] = it
         r = re.search(r"\(seq\. (\d+)\)", b["complemento"])
@@ -221,9 +225,10 @@ def main():
         doc = textos_documento(t, r["seq"])
         r["texto_peticao"] = doc[:20000]
         r["pagamentos_anexos"] = [{"data": d, "trecho": re.sub(r"\s+", " ", doc[max(0, k.start() - 80): k.end() + 40])}
-                                  for k in re.finditer(r"(?i)(?:data d[oe] pagamento|pago em|data da (?:transa[çc][ãa]o|opera[çc][ãa]o)|data do d[ée]bito|debitado em)\s*:?\s*(\d{2}/\d{2}/\d{4}(?:\s*(?:-|às)?\s*\d{2}:\d{2}(?::\d{2})?)?)", doc)
+                                  for k in re.finditer(r"(?i)(?:data d[oe] pagamento|pago em|pagamento (?:realizado|efetuado) em|data da (?:transa[çc][ãa]o|opera[çc][ãa]o)|data do d[ée]bito|debitado em)\s*:?\s*(\d{2}/\d{2}/\d{4}(?:\s*(?:-|às)?\s*\d{2}:\d{2}(?::\d{2})?)?)", doc)
                                   for d in [k.group(1)]]
-        r["guias_citadas"] = sorted(set(re.findall(r"\b\d{8}-\d\b", doc)))
+        r["guias_citadas"] = sorted(set(re.findall(r"\b0*(\d{8}-\d)\b", doc)))
+        r["cpf_cnpj_citados"] = sorted(set(re.findall(r"\d{2}\.\d{3}\.\d{3}/\d{4}-\d{2}|\d{3}\.\d{3}\.\d{3}-\d{2}", doc)))
         pet = textos_documento(t, r["seq"], "1")
         r["pede_gratuidade"] = [re.sub(r"\s+", " ", pet[max(0, k.start() - 60): k.end() + 60]) for k in PEDE_AJG.finditer(pet)][:3]
         r["aditamento"] = bool(ADITAMENTO.search(re.sub(r"\s+", " ", pet[:4000])))

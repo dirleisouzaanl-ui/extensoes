@@ -23,6 +23,8 @@ python3 -I scripts/preparo.py lt.json rc.json      # saídas das etapas 1 e 2
   AJG já decidida: ponto de atenção.
 - **A — REGULAR** quando o pagamento e a comprovação (anexo do recurso ou informação de pagamento no PROJUDI)
   ocorrem até 2 dias após a interposição. Caiu no 2º dia: conferir hora a hora (48 h corridas, art. 42, § 1º).
+- Data do pagamento diferente no PROJUDI e no comprovante: a certidão usa a do PROJUDI e o ponto de atenção diz se
+  as duas cabem nas 48 h.
 - **IRREGULAR**: sem guia nem AJG; pagamento ou comprovação após 48 h; valor recolhido menor que a guia
   (FONAJE 80: não há complementação).
 - Sempre lembrar de conferir se a guia inclui as custas de 1º grau (art. 54, parágrafo único).

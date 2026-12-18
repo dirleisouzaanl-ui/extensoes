@@ -73,10 +73,12 @@ def intimacao(m, nome, P):
     """Data de leitura do recorrente quanto ao ato-base. Devolve dict com tipo leitura|tacita|djen."""
     base = m["ato_base"]
     ints = m["intimacoes_ato_base"]
+    achou = [(i, row) for i in ints for row in i.get("intimacoes", [])
+             if mesma(row.get("nome", ""), nome) and row.get("leitura", "-") != "-"]
+    if achou:
+        i, row = next((x for x in achou if "CONFIRMADA" in x[0]["mov"] or "LEITURA" in x[0]["mov"]), achou[0])
+        return {"tipo": "leitura", "data": row["leitura"][:10], "seq": i["seq"], "leitor": row.get("status_leitor", "")}
     for i in ints:
-        for row in i.get("intimacoes", []):
-            if mesma(row.get("nome", ""), nome) and row.get("leitura", "-") != "-":
-                return {"tipo": "leitura", "data": row["leitura"][:10], "seq": i["seq"], "leitor": row.get("status_leitor", "")}
         for lc in i.get("leituras_complemento", []):
             if mesma(lc["leitor"], nome):
                 return {"tipo": "leitura", "data": lc["leitura"][:10], "seq": i["seq"]}
@@ -89,6 +91,7 @@ def intimacao(m, nome, P):
         tac = dez if P.util(dez) else P.prox_util(dez)
         mov_dia = "" if tac == dez else f"; como não é dia útil, vale o 1º dia útil seguinte, {br(tac)}"
         r = {"tipo": "tacita", "data": br(tac), "seq": (conf or exp)["seq"], "confirmar": True,
+             "expedicao": exp["data"], "confirmacao": conf["data"] if conf else None,
              "obs": f"A tabela de intimações (mov. {', '.join(str(e['seq']) for e in erros)}) não foi exportada (\"Erro ao adicionar documento\"). "
                     f"Usei a ciência tácita: expedição em {exp['data']} + 10 dias corridos = {br(dez)}{mov_dia} (art. 5º, §§ 2º e 3º, Lei 11.419/06). "
                     f"Conferir a \"Data de Leitura\" no + do mov. {(conf or exp)['seq']}."}
@@ -100,6 +103,32 @@ def intimacao(m, nome, P):
         return {"tipo": "djen", "disponibilizacao": br(disp), "publicacao": br(pub), "seq": base["seq"],
                 "obs": f"{nome} não consta da intimação pelo portal: vale a publicação no DJEN (Tema 1.180/STJ). Conferir se saiu em nome do advogado."}
     return {"tipo": None, "confirmar": True, "obs": "Não achei a intimação do recorrente: informar a Data de Leitura."}
+
+
+def fim_sistema(P, ciencia):
+    """Último dia do prazo pela contagem do PROJUDI (Dia 1 = 1º dia útil após a ciência); o decurso sai no dia seguinte."""
+    return P.calcular(ciencia, 10)["vencimento"]
+
+
+def confere_decurso(P, it, x, fim, interp=None, tempest=None):
+    """Confronta a ciência tácita deduzida com o decurso que o próprio PROJUDI lançou."""
+    tac = P.parse(it["data"])
+    if fim_sistema(P, tac) == fim:
+        t = f"O decurso que o PROJUDI lançou em {x['data']} (mov. {x['seq']}) bate com a ciência em {it['data']}"
+        if it.get("confirmacao") and P.parse(it["confirmacao"]) < tac:
+            alt = fim_sistema(P, P.parse(it["confirmacao"])) + timedelta(days=1)
+            t += f"; se a leitura tivesse ocorrido em {it['confirmacao']}, o decurso sairia em {br(alt)}"
+        return t + "."
+    ini = P.parse(it["expedicao"]) if it.get("expedicao") else tac - timedelta(days=10)
+    cand = [ini + timedelta(days=k) for k in range((tac - ini).days + 1) if fim_sistema(P, ini + timedelta(days=k)) == fim]
+    t = f"ATENÇÃO: o decurso que o PROJUDI lançou em {x['data']} (mov. {x['seq']}) NÃO bate com a ciência em {it['data']}"
+    if cand:
+        t += f": corresponde a ciência em {br(cand[0])}" + (f" (ou até {br(cand[-1])})" if len(cand) > 1 else "")
+        if interp and tempest:
+            alt = contar(P, {"tipo": "leitura", "data": br(cand[0])})["vencimento"]
+            if (interp <= alt) != (tempest == "TEMPESTIVO"):
+                t += f", com termo final em {br(alt)}, e com essa data o RESULTADO MUDA"
+    return t + ". Conferir a Data de Leitura antes de assinar."
 
 
 def contar(P, it):
@@ -212,11 +241,21 @@ def main():
             for x in dec:
                 fim = P.parse(x["data"]) - timedelta(days=1)
                 while not P.util(fim): fim -= timedelta(days=1)
+                if it.get("tipo") == "tacita" and it["obs"] in item["confirmar"]:
+                    item["confirmar"][item["confirmar"].index(it["obs"])] += " " + confere_decurso(P, it, x, fim, d(pr["interposicao"]), item["tempestivo"])
                 if fim != cont["vencimento"]:
                     muda = (d(pr["interposicao"]) <= fim) != (item["tempestivo"] == "TEMPESTIVO")
                     item["confirmar" if muda else "pontos"].append(
                         f"O PROJUDI lançou o decurso em {x['data']} (mov. {x['seq']}): pela contagem do sistema o prazo acabou em {br(fim)}; pela regra da certidão, em {br(cont['vencimento'])}."
                         + (" O RESULTADO MUDA conforme a regra: conferir." if muda else " O resultado é o mesmo."))
+            if cont and not dec and it.get("tipo") == "tacita" and it.get("confirmacao") and it["obs"] in item["confirmar"] \
+                    and d(it["confirmacao"]) < P.parse(it["data"]):
+                alt = contar(P, {"tipo": "leitura", "data": it["confirmacao"]})
+                novo = "TEMPESTIVO" if d(pr["interposicao"]) <= alt["vencimento"] else "INTEMPESTIVO"
+                if novo != item["tempestivo"]:
+                    k = item["confirmar"].index(it["obs"])
+                    item["confirmar"][k] += (f" Se essa leitura for de {rc['recorrente']}, o termo final passa a {br(alt['vencimento'])} "
+                                             f"e o recurso fica {novo}: o RESULTADO MUDA.")
         for e in m["embargos"]:
             item.setdefault("embargos", []).append({"seq": e["seq"], "data": e["data"], "por": e["por"]})
         res.append(item)
