@@ -13,9 +13,19 @@ Entrega **só o texto** da certidão no chat (nunca lança no PROJUDI). Uma cert
 python3 -I scripts/certidao.py DOSSIE.pdf            # ou .txt com o texto colado
 python3 -I scripts/certidao.py DOSSIE.txt --json     # tudo estruturado, para conferir etapa a etapa
 python3 -I scripts/certidao.py DOSSIE.pdf --a-partir-do-mov 38   # lê só da movimentação 38 (a sentença) em diante
+python3 -I scripts/certidao.py DOSSIE.pdf --leituras TABELA.txt   # + a tabela de intimações colada (pode repetir)
 ```
 Texto colado no chat: salve-o num .txt no scratchpad e passe o caminho. Prefira o PDF anexado: o texto colado de um
 dossiê inteiro ocupa muito espaço na conversa.
+
+**Tabela de intimações colada.** Quando o usuário colar, junto com o PDF, a tabela do **+** da intimação (Nome,
+Prazo, Urgente, Pessoal, Online, Data de Leitura, Data de Cumprimento, Data Decurso, Data de Renúncia de Prazo,
+Status, Leitor), salve só esse trecho num .txt numa pasta própria do scratchpad e passe com `--leituras`. Serve
+para o caso mais comum de erro: o PDF não traz a tabela ("Erro ao adicionar documento") e a leitura ficaria pela
+ciência tácita. Aceita a cópia do navegador (colunas com tabulação) e a do PDF (células quebradas em linhas), com
+ou sem a linha do movimento ("Referente ao evento (seq. N)… expedição seq. N"). Se ela não for colada e a tabela
+faltar no PDF, peça ao usuário só essa tabela (do + da EXPEDIÇÃO ou da CONFIRMADA da decisão que abre o prazo),
+não o dossiê inteiro.
 
 Contagem: o plugin traz uma cópia da **prazo-juizado-tjpr** em `calendario/` (mesma regra e mesmo calendário do
 TJPR, com 16/07, 20/08 e 18/12/2026). Se houver uma prazo-juizado-tjpr instalada, compatível e com calendário
@@ -36,6 +46,13 @@ também `calendario/references/feriados_tjpr.json`.
 
 1. **Data de Leitura** na tabela da intimação do ato-base (inclui leitura automática). mov. seq. = a CONFIRMADA/LEITURA
    (a mesma tabela aparece no + da expedição e no + da confirmação; cita-se a confirmação).
+   - **Tabela do PDF** primeiro. Se a colada der outra data, vale a do PDF e vai para CONFIRMAR.
+   - **Tabela colada** (`--leituras`) quando o PDF não a tem. Só entra a da intimação do ato-base: a que se refere a
+     outro evento (seq. N ≠ ato-base) ou tem leitura anterior à decisão é descartada com aviso; se o texto trouxer
+     várias tabelas, fica a do ato-base. A leitura do recorrente precisa cair entre a expedição e a ciência tácita
+     dela (intimação pelo portal); fora disso, não é usada e vai para CONFIRMAR. A certidão cita a CONFIRMADA da
+     expedição. Se o PROJUDI lançou o "DECORRIDO PRAZO" do recorrente, confere a leitura por ele (item 2).
+   - Linha do recorrente sem Data de Leitura ("AGUARDANDO LEITURA") ou ausente: segue para o item 2, com nota.
 2. **Tabela não exportada** ("Erro ao adicionar documento"): ciência tácita = expedição + 10 dias corridos; se cair
    em dia não útil, o 1º dia útil seguinte (art. 5º, §§ 2º e 3º, Lei 11.419/06). Sempre vai para **CONFIRMAR**, com:
    - **conferência pelo decurso**: o "DECORRIDO PRAZO DE [recorrente]" sai no dia seguinte ao fim do prazo contado
@@ -73,6 +90,9 @@ Nesses casos, a certidão só vale depois de respondido o CONFIRMAR.
 5. Ao final, a skill **revisa-certidao-preparo** pode conferir o texto.
 
 ## Testes
+
+`tests/test_tabela_colada.py` testa a tabela colada (leitura nos dois formatos, descarte da tabela errada, leitura
+fora do período, contagem) só com dados fictícios: roda em qualquer máquina.
 
 `tests/run_tests.py PASTA_DOS_DOSSIES [--esperado GABARITO.json] [--recortar]` roda o pipeline nos dossiês e compara
 com o gabarito (formato em `tests/esperado.exemplo.json`). Com `--recortar`, repete cada caso com o dossiê cortado

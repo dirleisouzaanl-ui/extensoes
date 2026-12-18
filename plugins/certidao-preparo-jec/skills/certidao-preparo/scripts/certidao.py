@@ -7,9 +7,11 @@
   4 verifica-preparo      → Modelo A/B/C, guia, 48 h
   5 redige o texto do modelo (references/modelos.md), sem alterar nenhuma palavra fixa
 
-Uso:  certidao.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--json] [--prazo CAMINHO/prazo.py]
+Uso:  certidao.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--leituras TABELA.txt]... [--json] [--prazo CAMINHO/prazo.py]
       --a-partir-do-mov N  lê só da movimentação N em diante (o ideal: N = a sentença). Dossiê gerado no PROJUDI
                            já a partir de uma movimentação também é aceito, sem essa opção.
+      --leituras ARQ       tabela de intimações colada do PROJUDI (o + da EXPEDIÇÃO/CONFIRMADA da decisão que abre o
+                           prazo), salva em .txt. Vale quando o PDF traz "Erro ao adicionar documento" no lugar dela.
 Saída: uma certidão por recorrente + "CONFIRMAR" (o que foi deduzido) + pontos de atenção.
 """
 import argparse, glob, importlib.util, json, os, re, subprocess, sys, tempfile, unicodedata
@@ -69,15 +71,88 @@ def d(s):
 def br(x): return x.strftime("%d/%m/%Y")
 
 
+def seq_confirmacao(ints, exp_seq=None):
+    """mov. seq. a citar para a leitura: a CONFIRMADA da expedição; sem ela, a própria expedição."""
+    conf = [i for i in ints if "CONFIRMADA" in i["mov"] or "LEITURA" in i["mov"]]
+    if exp_seq:
+        c = next((i for i in conf if i.get("ref_expedicao") == exp_seq), None) or next((i for i in conf if i["seq"] > exp_seq), None)
+        return c["seq"] if c else exp_seq
+    if conf:
+        return conf[0]["seq"]
+    exp = next((i for i in ints if "EXPEDI" in i["mov"]), None)
+    return exp["seq"] if exp else None
+
+
+def dias_intimacao(it):
+    """Prazo, em dias úteis, com que a intimação foi expedida no PROJUDI (coluna Prazo da tabela); None se não houver."""
+    x = re.match(r"(\d+) dias? [úu]teis", (it.get("prazo_intimacao") or "").lower())
+    return int(x.group(1)) if x else None
+
+
+def janela_leitura(ints, P):
+    """Período em que pode cair a leitura da intimação do ato-base pelo portal: da 1ª expedição
+    até a ciência tácita da última (expedição + 10 dias corridos, ou o 1º dia útil seguinte)."""
+    exps = sorted(d(i["data"]) for i in ints if "EXPEDI" in i["mov"])
+    if not exps:
+        return None
+    dez = exps[-1] + timedelta(days=10)
+    return exps[0], (dez if P.util(dez) else P.prox_util(dez))
+
+
 def intimacao(m, nome, P):
     """Data de leitura do recorrente quanto ao ato-base. Devolve dict com tipo leitura|tacita|djen."""
-    base = m["ato_base"]
     ints = m["intimacoes_ato_base"]
+    usadas = m.get("leituras_coladas", [])  # só as tabelas da intimação do ato-base (as outras o linha_tempo descarta)
+    coladas = [(c, row) for c in usadas for row in c["linhas"] if mesma(row["nome"], nome)]
+    lidas = [(c, row) for c, row in coladas if row["leitura"] != "-"]
+    jan = janela_leitura(ints, P)
+    fora = [(c, row) for c, row in lidas if jan and row.get("online") != "NAO" and not jan[0] <= d(row["leitura"][:10]) <= jan[1]]
+    lidas = [x for x in lidas if x not in fora]
+    aviso_fora = (f"A tabela colada dá a leitura de {nome} em {', '.join(sorted({r['leitura'][:10] for _, r in fora}, key=d))}, "
+                  f"fora do período da intimação da decisão (expedição em {br(jan[0])}; ciência tácita até {br(jan[1])}): "
+                  f"não usei essa data; conferir se a tabela é a do + da intimação certa.") if fora else ""
     achou = [(i, row) for i in ints for row in i.get("intimacoes", [])
              if mesma(row.get("nome", ""), nome) and row.get("leitura", "-") != "-"]
     if achou:
         i, row = next((x for x in achou if "CONFIRMADA" in x[0]["mov"] or "LEITURA" in x[0]["mov"]), achou[0])
-        return {"tipo": "leitura", "data": row["leitura"][:10], "seq": i["seq"], "leitor": row.get("status_leitor", "")}
+        r = {"tipo": "leitura", "data": row["leitura"][:10], "seq": i["seq"], "leitor": row.get("status_leitor", ""),
+             "prazo_intimacao": row.get("prazo")}
+        outra = sorted({x[1]["leitura"][:10] for x in lidas} - {r["data"]}, key=d)
+        if outra:
+            r.update(confirmar=True, obs=f"A tabela do PDF dá a leitura de {nome} em {r['data']}; a tabela colada, em {', '.join(outra)}. Usei a do PDF: conferir.")
+        return r
+    if lidas:
+        c, row = min(lidas, key=lambda x: d(x[1]["leitura"][:10]))
+        datas = sorted({x[1]["leitura"][:10] for x in lidas}, key=d)
+        seq = seq_confirmacao(ints, c.get("exp_seq"))
+        r = {"tipo": "leitura", "data": row["leitura"][:10], "seq": seq, "fonte": "tabela colada", "leitor": row.get("leitor", ""),
+             "prazo_intimacao": row.get("prazo"),
+             "obs": f"Data de Leitura da tabela colada: {row['leitura']}" + (f" (leitor: {row['leitor']})" if row.get("leitor") not in ("", "-") else "") + "."}
+        if len(datas) > 1:
+            r["confirmar"] = True
+            r["obs"] += f" A tabela colada tem mais de uma leitura para {nome} ({', '.join(datas)}): usei {r['data']}; conferir."
+        if seq is None:
+            r["confirmar"] = True
+            r["obs"] += " Não achei no dossiê o movimento da confirmação: informe o mov. seq."
+        if aviso_fora:
+            r["obs"] += " " + aviso_fora
+        return r
+    r = sem_tabela(m, nome, P)
+    if aviso_fora:
+        r["confirmar"] = True
+        r["obs"] = (aviso_fora + " " + r.get("obs", "")).strip()
+    elif coladas:
+        st = coladas[0][1].get("status")
+        r["obs"] = (r.get("obs", "") + f" Na tabela colada, {nome} ainda não tem Data de Leitura" + (f" ({st})." if st else ".")).strip()
+    elif usadas:
+        r["obs"] = (r.get("obs", "") + f" A tabela colada não tem a linha de {nome}.").strip()
+    return r
+
+
+def sem_tabela(m, nome, P):
+    """Sem a Data de Leitura numa tabela: leitura do complemento, ciência tácita ou DJEN."""
+    base = m["ato_base"]
+    ints = m["intimacoes_ato_base"]
     for i in ints:
         for lc in i.get("leituras_complemento", []):
             if mesma(lc["leitor"], nome):
@@ -110,8 +185,8 @@ def fim_sistema(P, ciencia):
     return P.calcular(ciencia, 10)["vencimento"]
 
 
-def confere_decurso(P, it, x, fim, interp=None, tempest=None):
-    """Confronta a ciência tácita deduzida com o decurso que o próprio PROJUDI lançou."""
+def confere_decurso(P, it, x, fim, interp=None, tempest=None, ini=None):
+    """Confronta a ciência (tácita ou lida) com o decurso que o próprio PROJUDI lançou."""
     tac = P.parse(it["data"])
     if fim_sistema(P, tac) == fim:
         t = f"O decurso que o PROJUDI lançou em {x['data']} (mov. {x['seq']}) bate com a ciência em {it['data']}"
@@ -119,8 +194,9 @@ def confere_decurso(P, it, x, fim, interp=None, tempest=None):
             alt = fim_sistema(P, P.parse(it["confirmacao"])) + timedelta(days=1)
             t += f"; se a leitura tivesse ocorrido em {it['confirmacao']}, o decurso sairia em {br(alt)}"
         return t + "."
-    ini = P.parse(it["expedicao"]) if it.get("expedicao") else tac - timedelta(days=10)
-    cand = [ini + timedelta(days=k) for k in range((tac - ini).days + 1) if fim_sistema(P, ini + timedelta(days=k)) == fim]
+    ini = ini or (P.parse(it["expedicao"]) if it.get("expedicao") else tac - timedelta(days=10))
+    ate = tac if it.get("tipo") == "tacita" else max(tac, ini + timedelta(days=30))
+    cand = [ini + timedelta(days=k) for k in range((ate - ini).days + 1) if fim_sistema(P, ini + timedelta(days=k)) == fim]
     t = f"ATENÇÃO: o decurso que o PROJUDI lançou em {x['data']} (mov. {x['seq']}) NÃO bate com a ciência em {it['data']}"
     if cand:
         t += f": corresponde a ciência em {br(cand[0])}" + (f" (ou até {br(cand[-1])})" if len(cand) > 1 else "")
@@ -183,7 +259,7 @@ def redige(proc, m, rc, pr, it, cont, recursos):
                 if len(pe) == 3:
                     ln = pe[0] + (seqs(emb) if emb else "[N]") + pe[1] + str(dec["seq"]) + pe[2]
             elif "intimação do" in ln.lower():
-                ln = ln.replace("[N]", str(it["seq"]), 1)
+                if it.get("seq"): ln = ln.replace("[N]", str(it["seq"]), 1)
             elif "interpos" in ln:
                 ln = ln.replace("[N]", str(rc["seq"]), 1)
         if "deu-se pela publicação da Sentença" in ln and dec:
@@ -202,10 +278,13 @@ def main():
     ap.add_argument("--a-partir-do-mov", type=int, dest="corte")
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--prazo")
+    ap.add_argument("--leituras", action="append", default=[],
+                    help="tabela de intimações colada do PROJUDI (o + da EXPEDIÇÃO/CONFIRMADA da decisão), salva em .txt; pode repetir")
     a = ap.parse_args()
     P, caminho_prazo = acha_prazo(a.prazo)
     tmp = tempfile.mkdtemp()
-    lt = etapa("linha-tempo-recursal/scripts/linha_tempo.py", a.dossie, *(["--a-partir-do-mov", str(a.corte)] if a.corte else []))
+    lt = etapa("linha-tempo-recursal/scripts/linha_tempo.py", a.dossie, *(["--a-partir-do-mov", str(a.corte)] if a.corte else []),
+               *[x for arq in a.leituras for x in ("--leituras", arq)])
     json.dump(lt, open(f"{tmp}/lt.json", "w"), ensure_ascii=False)
     rcs = etapa("identifica-recorrente/scripts/recorrente.py", f"{tmp}/lt.json")
     json.dump(rcs, open(f"{tmp}/rc.json", "w"), ensure_ascii=False)
@@ -238,16 +317,34 @@ def main():
             if d(pr["interposicao"]) < d(m["ato_base"]["data"]):
                 item["pontos"].append(f"Recurso interposto em {pr['interposicao']}, antes da decisão que encerrou o prazo ({m['ato_base']['data']}): tempestivo mesmo antecipado (art. 218, § 4º, CPC).")
             dec = [i for i in m["intimacoes_ato_base"] if i["mov"].startswith("DECORRIDO PRAZO") and mesma(i["mov"].replace("DECORRIDO PRAZO DE", ""), rc["recorrente"] or "")]
+            n_int = dias_intimacao(it)
+            if n_int and n_int != 10:  # o decurso do sistema segue o prazo da intimação, não o do recurso
+                item["pontos"].append(f"A intimação da decisão foi expedida no PROJUDI com prazo de {n_int} dias úteis; o do recurso "
+                                      f"inominado é de 10 dias úteis (art. 42 da Lei 9.099/95), e é o que a certidão conta."
+                                      + (f" O decurso lançado pelo sistema (mov. {', '.join(str(x['seq']) for x in dec)}) segue o prazo"
+                                         f" da intimação e não serve de conferência." if dec else ""))
+                dec = []
             for x in dec:
                 fim = P.parse(x["data"]) - timedelta(days=1)
                 while not P.util(fim): fim -= timedelta(days=1)
+                bate = None  # decurso conferido com a leitura: vai numa frase só com a diferença de contagem
                 if it.get("tipo") == "tacita" and it["obs"] in item["confirmar"]:
                     item["confirmar"][item["confirmar"].index(it["obs"])] += " " + confere_decurso(P, it, x, fim, d(pr["interposicao"]), item["tempestivo"])
+                elif it.get("tipo") == "leitura":
+                    nota = confere_decurso(P, it, x, fim, d(pr["interposicao"]), item["tempestivo"], ini=d(m["ato_base"]["data"]))
+                    if nota.startswith("ATENÇÃO"): item["confirmar"].append(nota)
+                    else: bate = nota[:-1]
                 if fim != cont["vencimento"]:
                     muda = (d(pr["interposicao"]) <= fim) != (item["tempestivo"] == "TEMPESTIVO")
-                    item["confirmar" if muda else "pontos"].append(
-                        f"O PROJUDI lançou o decurso em {x['data']} (mov. {x['seq']}): pela contagem do sistema o prazo acabou em {br(fim)}; pela regra da certidão, em {br(cont['vencimento'])}."
-                        + (" O RESULTADO MUDA conforme a regra: conferir." if muda else " O resultado é o mesmo."))
+                    dif = f"pela contagem do sistema o prazo acabou em {br(fim)}; pela regra da certidão, em {br(cont['vencimento'])}."
+                    if bate and not muda:
+                        item["pontos"].append(f"{bate}: {dif} O resultado é o mesmo.")
+                        bate = None
+                    else:
+                        item["confirmar" if muda else "pontos"].append(
+                            f"O PROJUDI lançou o decurso em {x['data']} (mov. {x['seq']}): {dif}"
+                            + (" O RESULTADO MUDA conforme a regra: conferir." if muda else " O resultado é o mesmo."))
+                if bate: item["pontos"].append(bate + ".")
             if cont and not dec and it.get("tipo") == "tacita" and it.get("confirmacao") and it["obs"] in item["confirmar"] \
                     and d(it["confirmacao"]) < P.parse(it["data"]):
                 alt = contar(P, {"tipo": "leitura", "data": it["confirmacao"]})

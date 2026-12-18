@@ -1,5 +1,5 @@
 {
  "name": "certidao-preparo-jec",
- "version": "1.1.1",
- "description": "Certidão de tempestividade e preparo do Recurso Inominado (JEC Assis Chateaubriand/TJPR) em etapas separadas e conferíveis: linha do tempo recursal, recorrente, intimação e contagem, preparo e redação nos Modelos A/B/C. Aceita dossiê completo ou a partir de uma movimentação (o ideal: a sentença)."
+ "version": "1.2.0",
+ "description": "Certidão de tempestividade e preparo do Recurso Inominado (JEC Assis Chateaubriand/TJPR) em etapas separadas e conferíveis: linha do tempo recursal, recorrente, intimação e contagem, preparo e redação nos Modelos A/B/C. Aceita dossiê completo ou a partir de uma movimentação (o ideal: a sentença) e a tabela de intimações colada do PROJUDI."
 }

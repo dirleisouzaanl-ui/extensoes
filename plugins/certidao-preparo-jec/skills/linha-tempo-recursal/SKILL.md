@@ -6,7 +6,7 @@ description: Extrai do dossiê do PROJUDI (TJPR, Juizado Especial) os marcos do 
 # Linha do tempo recursal
 
 ```bash
-python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--todos]   # JSON em stdout
+python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--leituras TABELA.txt]... [--todos]   # JSON em stdout
 ```
 
 ## Regras de classificação
@@ -23,6 +23,12 @@ python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--todo
   movimentos com "Erro ao adicionar documento" logo depois dele (seq. deduzido = anterior + 1, marcado `seq_deduzido`).
 - **Tabela de intimações**: Nome, Prazo, Data de Leitura, Cumprimento, Decurso, Renúncia, Status/Leitor.
   Leitura também é lida do complemento ("Leitura automática em…", "Mandado lido(a) em…").
+- **Tabela colada** (`--leituras`, pode repetir): a tabela do + da intimação copiada do PROJUDI, no formato do
+  navegador (tabulações) ou do PDF (células quebradas). Cada linha é achada pelo nome da parte (ou por todas as
+  palavras fortes dele) seguido de Prazo, Urgente, Pessoal, Online e das quatro datas; o Leitor termina no próximo
+  polo, rodapé ou nome de parte. Se o texto trouxer várias tabelas, é dividido em cada "Referente ao evento (seq. N)".
+  Vai para `marcos.leituras_coladas` (arquivo, linhas, `ref_seq`, `exp_seq`) só a tabela do ato-base; a de outro
+  evento ou com leitura anterior ao ato fica de fora, com aviso em `marcos.avisos`.
 - **Guias**: "Vinculação de Guia…" (nº, valor, PENDENTE/PAGO, quem vinculou) e "Informação de Pagamento…"
   (data do pagamento). Nos anexos do recurso: datas "DATA DO PAGAMENTO", nº de guias citados, pedido de AJG
   (só na peça N.1, com verbo de pedido — evita citações de sentenças anexadas).

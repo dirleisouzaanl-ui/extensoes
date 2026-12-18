@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Linha do tempo recursal — lê o dossiê do PROJUDI (texto do PDF "Navegar/Imprimir autos") e devolve JSON.
 
-Uso:  linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--todos]   → JSON em stdout
+Uso:  linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--leituras TABELA.txt]... [--todos]   → JSON em stdout
       --a-partir-do-mov N  usa só as movimentações de seq. N em diante (o ideal: N = a sentença)
+      --leituras ARQ       tabela de intimações colada do PROJUDI (o + da EXPEDIÇÃO/CONFIRMADA da decisão); pode repetir
       --todos              inclui todos os movimentos; sem ele, só os que importam à certidão de preparo
 Aceita dossiê parcial (gerado a partir de uma movimentação): sem a capa do processo, as partes vêm das
 tabelas de intimação; se o dossiê começar depois da sentença, isso é detectado e avisado.
 
 Não decide nada que dependa de leitura humana: marca "confirmar" onde a informação foi deduzida.
 """
-import json, re, subprocess, sys
+import json, os, re, subprocess, sys, unicodedata
+from datetime import date
 
 DATA = r"\d{2}/\d{2}/\d{4}"
 ATO_MERITO = re.compile(r"HOMOLOGADA A DECIS[ÃA]O DO JUIZ LEIGO|^JULGAD[AO]|EXTINT[OA]|HOMOLOGAD[AO] (A |O )?(TRANSA|ACORDO|DESIST|RECONHEC|REN[ÚU]NCIA)|RESOLVIDO O M[ÉE]RITO|SENTEN[ÇC]A")
@@ -71,6 +73,95 @@ def tabela_intimacoes(bloco):
         out.append({"polo": l["polo"], "nome": m.group(1).strip(), "prazo": m.group(2), "leitura": toks[0], "cumprimento": toks[1],
                     "decurso": toks[2], "renuncia": toks[3], "status_leitor": status})
     return out
+
+
+def sem_acento_mapa(s):
+    """Texto sem acentos, em maiúsculas, e o mapa de cada posição dele para a posição no texto original."""
+    out, mapa = [], []
+    for i, ch in enumerate(s):
+        for c in unicodedata.normalize("NFKD", ch).encode("ascii", "ignore").decode().upper():
+            out.append(c); mapa.append(i)
+    return "".join(out), mapa
+
+
+# Tabela de intimações colada (o + da EXPEDIÇÃO/CONFIRMADA): Nome | Prazo | Urgente | Pessoal | Online | Data de Leitura |
+# Data de Cumprimento | Data Decurso | Data de Renúncia de Prazo | Status | Leitor. Vem em tabulações (cópia da tela) ou
+# quebrada em linhas (cópia do PDF): é lida sem acentos e com os espaços juntados.
+DT_COL = r"\d{2}/\d{2}/\d{4}(?: (?:AS )?\d{2}:\d{2}(?::\d{2})?)?"
+NUCLEO_COL = (r" ?(\d+ DIAS?(?: UTEIS| CORRIDOS)?|\d+ DE [A-Z]+ DE \d{4}|-) (SIM|NAO) (SIM|NAO) (SIM|NAO)"
+              + "".join(rf" ({DT_COL}|-)" for _ in range(4)))
+STATUS_COL = r"LIDA, PRAZO VENCIDO|LIDA, RENUNCIA DE PRAZO|LIDA, CUMPRIDA|CUMPRIDA|AGUARDANDO LEITURA|PRAZO VENCIDO|RENUNCIA DE PRAZO|CANCELADA|LIDA"
+POLO_COL = r"PROMOVENTE|PROMOVIDO|REQUERENTE|REQUERIDO|AUTOR|REU|EXEQUENTE|EXECUTADO|TERCEIRO|ADVOGADO"
+
+
+def linhas_coladas(txt, nomes):
+    """Uma linha da tabela colada por parte do cadastro: nome, prazo, leitura, cumprimento, decurso, renúncia, status, leitor."""
+    tw = re.sub(r"\s+", " ", txt)
+    tn, mapa = sem_acento_mapa(tw)
+    norm = lambda x: re.sub(r"\s+", " ", sem_acento_mapa(x)[0]).strip()
+    outros = [norm(n) for n in nomes if norm(n)]
+    out, vistos = [], set()
+    for nome in nomes:
+        nn = norm(nome)
+        if not nn:
+            continue
+        achou = list(re.finditer(re.escape(nn) + NUCLEO_COL, tn))
+        fortes = [w for w in re.findall(r"[A-Z0-9]+", nn) if len(w) > 2 and w not in ("LTDA", "DOS", "DAS")]
+        if not achou and fortes:  # nome escrito de outro jeito: todas as palavras fortes logo antes da linha
+            achou = [k for k in re.finditer(NUCLEO_COL, tn)
+                     if all(w in tn[max(0, k.start() - len(nn) - 60): k.start()].split() for w in fortes)]
+        for k in achou:
+            g = k.groups()[-8:]
+            dts = [x.replace(" AS ", " ") for x in g[4:8]]
+            resto = tn[k.end():k.end() + 240]
+            st = re.match(rf" ?({STATUS_COL})\b", resto)
+            ini = k.end() + (st.end() if st else 0)
+            corte = len(resto)
+            for r in [re.search(rf"\b(?:{POLO_COL})\b|PROJUDI - PROCESSO", tn[ini:ini + 240])] + [re.search(re.escape(o), tn[ini:ini + 240]) for o in outros]:
+                if r and r.start() > 1:
+                    corte = min(corte, r.start())
+            fim = min(ini + corte, len(tn))
+            leitor = " ".join(tw[mapa[ini]:mapa[fim - 1] + 1].split()[:7]) if fim > ini else ""
+            chave = (nome, dts[0], dts[1])
+            if chave in vistos:
+                continue
+            vistos.add(chave)
+            out.append({"nome": nome, "prazo": g[0].lower(), "pessoal": g[2], "online": g[3], "leitura": dts[0], "cumprimento": dts[1],
+                        "decurso": dts[2], "renuncia": dts[3], "status": st.group(1) if st else "", "leitor": leitor})
+    return out
+
+
+def tabela_colada(txt, pts, mc, arquivo):
+    """Lê a tabela colada e fica com a da intimação da decisão que abre o prazo (o ato-base).
+    Se o texto trouxer várias tabelas, cada uma vem depois do seu "Referente ao evento (seq. N)":
+    o texto é dividido nesses pontos e as tabelas de outros eventos ficam de fora."""
+    nomes = [p["nome"] for p in pts]
+    cortes = [x.start() for x in re.finditer(r"\(seq\.\s*\d+\)", txt, re.I)][1:]
+    partes = [txt[a:b] for a, b in zip([0] + cortes, cortes + [len(txt)])]
+    ab = mc.get("ato_base")
+    dt = lambda x: date(int(x[6:10]), int(x[3:5]), int(x[:2]))
+    cols, motivos = [], []
+    for parte in partes:
+        lin = linhas_coladas(parte, nomes)
+        if not lin:
+            continue
+        tn = sem_acento_mapa(parte)[0]
+        col = {"arquivo": arquivo, "linhas": lin}
+        r = re.search(r"\(SEQ\.\s*(\d+)\)", tn)
+        e = re.search(r"EXPEDICAO SEQ\.\s*(\d+)", tn)
+        if r: col["ref_seq"] = int(r.group(1))
+        if e: col["exp_seq"] = int(e.group(1))
+        if ab and col.get("ref_seq") and col["ref_seq"] != ab["seq"]:
+            motivos.append(f"ela se refere ao evento seq. {col['ref_seq']}, e não à decisão que abre o prazo (mov. {ab['seq']})")
+        elif ab and any(x["leitura"] != "-" and dt(x["leitura"]) < dt(ab["data"]) for x in lin):
+            motivos.append(f"tem leitura anterior à decisão de mov. {ab['seq']} ({ab['data']}): é de outra intimação")
+        else:
+            cols.append(col)
+    if not cols:
+        motivo = motivos[0] if motivos else ("não achei nela as linhas das partes (Nome, Prazo, Urgente, Pessoal, Online, "
+                                             "Data de Leitura…); cole a tabela inteira do + da intimação")
+        mc["avisos"].append(f"A tabela de leituras colada ({arquivo}) não foi usada: {motivo}.")
+    return cols
 
 
 def movimentos(t):
@@ -206,6 +297,12 @@ def main():
         if i + 1 >= len(args) or not args[i + 1].isdigit():
             sys.exit("Informe o número da movimentação: --a-partir-do-mov N (ex.: o seq. da sentença).")
         corte = int(args[i + 1]); del args[i:i + 2]
+    leituras = []
+    while "--leituras" in args:
+        i = args.index("--leituras")
+        if i + 1 >= len(args) or args[i + 1].startswith("--"):
+            sys.exit("Informe o arquivo com a tabela colada: --leituras TABELA.txt")
+        leituras.append(args[i + 1]); del args[i:i + 2]
     arqs = [a for a in args if not a.startswith("--")]
     if not arqs:
         print(__doc__); sys.exit(1)
@@ -242,6 +339,8 @@ def main():
             mc["avisos"].append(f"Atenção: a petição do recurso (mov. {r['seq']}) fala em embargos de declaração (\"…{pet[max(0, k.start() - 50): k.end() + 40].strip()}…\"). "
                                 f"O mov. {mc['sentenca']['seq']} pode ser a decisão dos embargos, e não a sentença: confira antes de assinar.")
             break
+    for arq in leituras:
+        mc.setdefault("leituras_coladas", []).extend(tabela_colada(texto(arq), pts, mc, os.path.basename(arq)))
     if "--todos" in sys.argv:
         res["movimentos"] = movs
     print(json.dumps(res, ensure_ascii=False, indent=1))
