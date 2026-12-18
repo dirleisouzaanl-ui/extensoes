@@ -12,8 +12,10 @@ Entrega **só o texto** da certidão no chat (nunca lança no PROJUDI). Uma cert
 ```bash
 python3 -I scripts/certidao.py DOSSIE.pdf            # ou .txt com o texto colado
 python3 -I scripts/certidao.py DOSSIE.txt --json     # tudo estruturado, para conferir etapa a etapa
+python3 -I scripts/certidao.py DOSSIE.pdf --a-partir-do-mov 38   # lê só da movimentação 38 (a sentença) em diante
 ```
-Texto colado no chat: salve-o num .txt no scratchpad e passe o caminho.
+Texto colado no chat: salve-o num .txt no scratchpad e passe o caminho. Prefira o PDF anexado: o texto colado de um
+dossiê inteiro ocupa muito espaço na conversa.
 
 Contagem: o plugin traz uma cópia da **prazo-juizado-tjpr** em `calendario/` (mesma regra e mesmo calendário do
 TJPR, com 16/07, 20/08 e 18/12/2026). Se houver uma prazo-juizado-tjpr instalada, compatível e com calendário
@@ -39,6 +41,21 @@ também `calendario/references/feriados_tjpr.json`.
    disponibilização; usa a linha "deu-se pela publicação… no DJEN".
 4. Embargos julgados: conta da intimação da decisão dos embargos (art. 50). Embargos pendentes: não há contagem.
 
+## Dossiê parcial (a partir de uma movimentação)
+
+O dossiê pode começar numa movimentação — gerado assim no PROJUDI, ou cortado com `--a-partir-do-mov N`.
+**Comece pela sentença**, nunca pela decisão dos embargos: o que vem antes do início não é lido.
+
+| O dossiê começa… | O que o script faz |
+|---|---|
+| sem a capa do processo | partes tiradas das tabelas de intimação e do "DECORRIDO PRAZO DE…"; recorrente pelo nome da petição vai para CONFIRMAR |
+| na sentença | CONFIRMAR: "confira se o mov. N é mesmo a sentença e se não houve embargos antes do início do dossiê" |
+| na decisão dos embargos | não há como saber pelo PROJUDI (a homologação é igual à da sentença): mesmo aviso; se a petição do recurso falar em embargos já julgados, sai um aviso **Atenção** com o trecho |
+| depois da sentença (há embargos ou "CONCLUSOS… EMBARGOS" antes do 1º ato) | o ato é tomado como decisão dos embargos; a linha da sentença fica com `[Data da Sentença]`/`[N]` e CONFIRMAR pede a data e o mov. da sentença |
+| depois de um recurso | o recurso não aparece; se a parte aditou o recurso dentro do dossiê, sai **SEM CERTIDÃO** para ela, pedindo o dossiê a partir da sentença |
+
+Nesses casos, a certidão só vale depois de respondido o CONFIRMAR.
+
 ## Como entregar
 
 1. Rode o script. Leia os blocos **CONFIRMAR ANTES DE ASSINAR** — são deduções. Se o usuário puder conferir
@@ -51,6 +68,8 @@ também `calendario/references/feriados_tjpr.json`.
 
 ## Testes
 
-`tests/run_tests.py PASTA_DOS_DOSSIES [--esperado GABARITO.json]` roda o pipeline nos dossiês e compara com o
-gabarito (formato em `tests/esperado.exemplo.json`). Dossiês e gabarito real têm dados pessoais e ficam fora do
+`tests/run_tests.py PASTA_DOS_DOSSIES [--esperado GABARITO.json] [--recortar]` roda o pipeline nos dossiês e compara
+com o gabarito (formato em `tests/esperado.exemplo.json`). Com `--recortar`, repete cada caso com o dossiê cortado
+(a partir da sentença, sem a capa, pela opção `--a-partir-do-mov`, a partir da decisão dos embargos e depois da
+sentença) e confere que as datas e o preparo não mudam. Dossiês e gabarito real têm dados pessoais e ficam fora do
 repositório, na máquina da Secretaria. Rodar depois de qualquer mudança nas regras.

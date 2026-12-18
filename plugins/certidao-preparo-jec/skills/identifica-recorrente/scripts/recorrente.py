@@ -73,6 +73,9 @@ def main():
         elif len(adv) == 1:
             res.update(recorrente=adv[0]["nome"], polo=adv[0]["tipo"], confirmar=True,
                        fonte="pelo advogado que juntou o recurso, porque o nome escrito na petição não é o do cadastro")
+        elif nome_pet:
+            res.update(recorrente=nome_pet, polo=None, confirmar=True,
+                       fonte="nome escrito na petição; o cadastro das partes não confirmou" + ("" if j.get("partes_fonte", "").startswith("capa") else " (a capa do processo não veio no dossiê)"))
         else:
             res.update(recorrente=None, fonte="não identificado", confirmar=True)
         if nome_pet and res.get("recorrente") and not set(norm(res["recorrente"]).split()) <= set(norm(nome_pet).split()):

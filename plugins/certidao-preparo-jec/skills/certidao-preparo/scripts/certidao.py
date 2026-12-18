@@ -7,10 +7,12 @@
   4 verifica-preparo      → Modelo A/B/C, guia, 48 h
   5 redige o texto do modelo (references/modelos.md), sem alterar nenhuma palavra fixa
 
-Uso:  certidao.py DOSSIE.(pdf|txt) [--json] [--prazo CAMINHO/prazo.py]
+Uso:  certidao.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--json] [--prazo CAMINHO/prazo.py]
+      --a-partir-do-mov N  lê só da movimentação N em diante (o ideal: N = a sentença). Dossiê gerado no PROJUDI
+                           já a partir de uma movimentação também é aceito, sem essa opção.
 Saída: uma certidão por recorrente + "CONFIRMAR" (o que foi deduzido) + pontos de atenção.
 """
-import glob, importlib.util, json, os, re, subprocess, sys, tempfile, unicodedata
+import argparse, glob, importlib.util, json, os, re, subprocess, sys, tempfile, unicodedata
 from datetime import date, timedelta
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
@@ -120,7 +122,7 @@ def modelo(letra):
 
 def redige(proc, m, rc, pr, it, cont, recursos):
     L = pr["modelo"]; nome = rc["recorrente"]
-    sent, dec, emb = m["sentenca"], m["decisao_embargos"], m["embargos"]
+    sent, dec, emb = m["sentenca"] or {}, m["decisao_embargos"], m["embargos"]
     seqs = lambda xs: " e ".join(str(x["seq"]) for x in xs) if len(xs) < 3 else ", ".join(str(x["seq"]) for x in xs[:-1]) + " e " + str(xs[-1]["seq"])
     venc = br(cont["vencimento"]); dia1 = br(cont["dia1"])
     if cont.get("retomada"):
@@ -128,16 +130,16 @@ def redige(proc, m, rc, pr, it, cont, recursos):
     interp = d(pr["interposicao"]); tempest = "TEMPESTIVO" if interp <= cont["vencimento"] else "INTEMPESTIVO"
     r = recursos[rc["seq"]]
     txt = modelo(L)
-    rep = {"[Número do Processo]": proc, "[Nome do Recorrente]": nome, "[Data da Sentença]": sent["data"],
+    rep = {"[Número do Processo]": proc, "[Nome do Recorrente]": nome, "[Data da Sentença]": sent.get("data", "[Data da Sentença]"),
            "[Data da decisão dos embargos]": dec["data"] if dec else "", "[Dia 1]": dia1, "[Dia 10]": venc,
            "[Data da Interposição]": pr["interposicao"], "[TEMPESTIVO/INTEMPESTIVO]": tempest,
            "[Guia FUNJUS]": pr.get("guia", ""), "[Data do Pagamento]": pr.get("data_pagamento", ""), "[Valor]": pr.get("valor", ""),
            "[REGULAR/IRREGULAR]": pr.get("situacao") or "", "[Data da Intimação]": it.get("data", ""),
            "[Data da disponibilização]": it.get("disponibilizacao", ""), "[Data da publicação]": it.get("publicacao", ""),
-           "[Sentença/Decisão]": "Sentença", "[Data]": sent["data"]}
+           "[Sentença/Decisão]": "Sentença", "[Data]": sent.get("data", "[Data]")}
     linhas = txt.split("\n"); out = []
     for ln in linhas:
-        if ln.startswith("Opostos embargos") and not (emb and dec):
+        if ln.startswith("Opostos embargos") and not dec:
             continue
         if "deu-se pela publicação" in ln and it["tipo"] != "djen":
             continue
@@ -146,9 +148,11 @@ def redige(proc, m, rc, pr, it, cont, recursos):
         # mov. seq. [N] na ordem em que aparecem
         if "[N]" in ln:
             if ln.startswith("CERTIFICO") and ("Sentença" in ln or "[Sentença" in ln) and "interpos" not in ln:
-                ln = ln.replace("[N]", str(sent["seq"]), 1)
+                if sent: ln = ln.replace("[N]", str(sent["seq"]), 1)
             elif ln.startswith("Opostos"):
-                ln = ln.replace("[N]", seqs(emb), 1).replace("[N]", str(dec["seq"]), 1)
+                pe = ln.split("[N]")  # 1º [N] = embargos (podem estar fora do dossiê), 2º = decisão
+                if len(pe) == 3:
+                    ln = pe[0] + (seqs(emb) if emb else "[N]") + pe[1] + str(dec["seq"]) + pe[2]
             elif "intimação do" in ln.lower():
                 ln = ln.replace("[N]", str(it["seq"]), 1)
             elif "interpos" in ln:
@@ -164,20 +168,23 @@ def redige(proc, m, rc, pr, it, cont, recursos):
 
 
 def main():
-    a = [x for x in sys.argv[1:] if not x.startswith("--")]
-    if not a: print(__doc__); sys.exit(1)
-    pz = sys.argv[sys.argv.index("--prazo") + 1] if "--prazo" in sys.argv else None
-    P, caminho_prazo = acha_prazo(pz)
+    ap = argparse.ArgumentParser(description="Certidão de preparo do Recurso Inominado (JEC Assis Chateaubriand/TJPR)")
+    ap.add_argument("dossie")
+    ap.add_argument("--a-partir-do-mov", type=int, dest="corte")
+    ap.add_argument("--json", action="store_true")
+    ap.add_argument("--prazo")
+    a = ap.parse_args()
+    P, caminho_prazo = acha_prazo(a.prazo)
     tmp = tempfile.mkdtemp()
-    lt = etapa("linha-tempo-recursal/scripts/linha_tempo.py", a[0])
+    lt = etapa("linha-tempo-recursal/scripts/linha_tempo.py", a.dossie, *(["--a-partir-do-mov", str(a.corte)] if a.corte else []))
     json.dump(lt, open(f"{tmp}/lt.json", "w"), ensure_ascii=False)
     rcs = etapa("identifica-recorrente/scripts/recorrente.py", f"{tmp}/lt.json")
     json.dump(rcs, open(f"{tmp}/rc.json", "w"), ensure_ascii=False)
     prs = {p["seq"]: p for p in etapa("verifica-preparo/scripts/preparo.py", f"{tmp}/lt.json", f"{tmp}/rc.json")}
     m = lt["marcos"]; recursos = {r["seq"]: r for r in m["recursos"]}
     res = []
-    if not m["sentenca"]:
-        sys.exit("Não achei a sentença no dossiê.")
+    if not m["ato_base"]:
+        sys.exit("Não achei a sentença no dossiê." + (" " + " ".join(m["avisos"]) if m.get("avisos") else ""))
     if m["embargos"] and not m["decisao_embargos"]:
         print("Há embargos de declaração ainda não julgados: não há contagem do prazo recursal."); return
     for rc in rcs:
@@ -187,7 +194,7 @@ def main():
         it = intimacao(m, rc["recorrente"] or "", P)
         cont = contar(P, it)
         item = {"seq": rc["seq"], "recorrente": rc["recorrente"], "modelo": pr["modelo"], "intimacao": it, "recorrente_info": rc,
-                "preparo": pr, "confirmar": [], "pontos": list(pr["pontos"])}
+                "preparo": pr, "confirmar": list(m.get("avisos", [])), "pontos": list(pr["pontos"])}
         if rc.get("confirmar"): item["confirmar"].append(f"Recorrente: {rc['fonte']}. {rc.get('alerta', '')}".strip())
         if rc.get("nome_na_peticao"): item["pontos"].append(f"Na petição a parte se qualifica como \"{rc['nome_na_peticao']}\"; no cadastro do PROJUDI, \"{rc['recorrente']}\". A certidão usa o cadastro; acrescente o nome da petição se preferir.")
         if it.get("confirmar"): item["confirmar"].append(it["obs"])
@@ -214,14 +221,20 @@ def main():
             item.setdefault("embargos", []).append({"seq": e["seq"], "data": e["data"], "por": e["por"]})
         res.append(item)
     out = {"processo": lt["processo"], "prazo_py": caminho_prazo,
-           "sentenca": {k: m["sentenca"][k] for k in ("seq", "data", "mov")},
+           "recorte": lt.get("recorte"), "partes_fonte": lt.get("partes_fonte"), "avisos": m.get("avisos", []),
+           "sentenca": {k: m["sentenca"][k] for k in ("seq", "data", "mov")} if m["sentenca"] else None,
            "decisao_embargos": {k: m["decisao_embargos"][k] for k in ("seq", "data", "mov")} if m["decisao_embargos"] else None,
            "certidoes": res}
-    if "--json" in sys.argv:
+    if a.json:
         print(json.dumps(out, ensure_ascii=False, indent=1, default=str)); return
     for c in res:
         if c.get("aditamento_de"):
-            print(f"\n(Mov. {c['seq']}: aditamento do recurso do mov. {c['aditamento_de']}; vai na mesma certidão.)"); continue
+            if isinstance(c["aditamento_de"], int):
+                print(f"\n(Mov. {c['seq']}: aditamento do recurso do mov. {c['aditamento_de']}; vai na mesma certidão.)")
+            else:  # aditamento cujo recurso original ficou fora do dossiê
+                print("\n" + "=" * 70 + f"\nSEM CERTIDÃO — mov. {c['seq']} (aditamento)\n" + "=" * 70)
+                [print(" -", x) for x in c["pontos"]]
+            continue
         print("\n" + "=" * 70 + f"\nRECORRENTE: {c['recorrente']} — Modelo {c['modelo']} — mov. {c['seq']}\n" + "=" * 70)
         print(c.get("certidao", "(sem certidão: falta a data da intimação)"))
         if c["confirmar"]: print("\nCONFIRMAR ANTES DE ASSINAR:"); [print(" -", x) for x in c["confirmar"]]

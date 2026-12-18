@@ -6,7 +6,7 @@ description: Extrai do dossiê do PROJUDI (TJPR, Juizado Especial) os marcos do 
 # Linha do tempo recursal
 
 ```bash
-python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--todos]   # JSON em stdout
+python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--todos]   # JSON em stdout
 ```
 
 ## Regras de classificação
@@ -26,6 +26,20 @@ python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--todos]   # JSON em stdout
 - **Guias**: "Vinculação de Guia…" (nº, valor, PENDENTE/PAGO, quem vinculou) e "Informação de Pagamento…"
   (data do pagamento). Nos anexos do recurso: datas "DATA DO PAGAMENTO", nº de guias citados, pedido de AJG
   (só na peça N.1, com verbo de pedido — evita citações de sentenças anexadas).
+- **Recursos**: além do texto, `aditamento` = a peça N.1 se apresenta como aditamento/ratificação de recurso já
+  interposto.
+
+## Dossiê parcial
+
+Aceita dossiê que começa numa movimentação (gerado assim no PROJUDI ou com `--a-partir-do-mov N`). A saída traz
+`recorte` (início, fim, parcial), `partes_fonte` e, em `marcos`, `sentenca_fora_do_dossie` e `avisos`.
+
+- Sem a capa: o nº do processo vem do rodapé das páginas; as partes, das tabelas de intimação e do "DECORRIDO PRAZO DE…".
+- Movimentos com "Erro ao adicionar documento" no início: seq. deduzido para trás a partir do próximo seq. conhecido.
+- Embargos (ou "CONCLUSOS PARA SENTENÇA - EMBARGOS") antes do 1º ato de mérito: o dossiê começou depois da sentença;
+  o ato vira decisão dos embargos e `sentenca` fica nula.
+- 1º ato de mérito sem embargos antes: aviso para conferir se é mesmo a sentença; se a petição do recurso relatar
+  embargos já opostos/julgados, aviso **Atenção** com o trecho (indício; não muda a classificação).
 
 ## Limites
 

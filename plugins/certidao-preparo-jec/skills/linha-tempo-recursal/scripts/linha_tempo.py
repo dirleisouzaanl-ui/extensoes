@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Linha do tempo recursal — lê o dossiê do PROJUDI (texto do PDF "Navegar/Imprimir autos") e devolve JSON.
 
-Uso:  linha_tempo.py DOSSIE.(pdf|txt) [--todos]   → JSON em stdout
-      (--todos inclui todos os movimentos; sem ele, só os que importam à certidão de preparo)
+Uso:  linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--todos]   → JSON em stdout
+      --a-partir-do-mov N  usa só as movimentações de seq. N em diante (o ideal: N = a sentença)
+      --todos              inclui todos os movimentos; sem ele, só os que importam à certidão de preparo
+Aceita dossiê parcial (gerado a partir de uma movimentação): sem a capa do processo, as partes vêm das
+tabelas de intimação; se o dossiê começar depois da sentença, isso é detectado e avisado.
 
 Não decide nada que dependa de leitura humana: marca "confirmar" onde a informação foi deduzida.
 """
@@ -11,6 +14,10 @@ import json, re, subprocess, sys
 DATA = r"\d{2}/\d{2}/\d{4}"
 ATO_MERITO = re.compile(r"HOMOLOGADA A DECIS[ÃA]O DO JUIZ LEIGO|^JULGAD[AO]|EXTINT[OA]|HOMOLOGAD[AO] (A |O )?(TRANSA|ACORDO|DESIST|RECONHEC|REN[ÚU]NCIA)|RESOLVIDO O M[ÉE]RITO|SENTEN[ÇC]A")
 ATO_EMBARGOS = re.compile(r"HOMOLOGADA A DECIS[ÃA]O DO JUIZ LEIGO|EMBARGOS DE DECLARA[ÇC][ÃA]O (N[ÃA]O )?(ACOLHIDOS|REJEITADOS|CONHECIDOS|PROVIDOS)|^JULGAD|ACOLHIDOS? EM PARTE|^OUTRAS DECIS")
+# a petição do recurso relata embargos já opostos/julgados (só como indício; não muda a certidão)
+CITA_EMBARGOS = re.compile(r"(?i)op(?:ôs|os|useram|ostos?|ostas)\s+(?:os\s+|presentes\s+)?embargos|embargos\s+de\s+declara[çc][ãa]o[^.]{0,80}?(?:foram|foi)\s+(?:parcialmente\s+)?(?:acolhid|rejeitad|julgad|conhecid|providos)|(?:ap[óo]s|julgamento|acolhimento|rejei[çc][ãa]o|decis[ãa]o)\s+(?:parcial\s+)?(?:d?os|nos)\s+embargos")
+# petição que se apresenta como aditamento/ratificação de recurso já interposto (lido no início da peça N.1)
+ADITAMENTO = re.compile(r"(?i)aditamento\s+(?:ao|do)\s+recurso|adita(?:-se|r)?\s+o\s+recurso|ratifica(?:r|ndo|-se)?\s+(?:os\s+termos\s+d)?o\s+recurso\s+(?:inominado\s+)?(?:anteriormente|j[áa])")
 NAO_ATO = re.compile(r"^CONCLUSOS|^PROFERIDA DECIS[ÃA]O POR JUIZ LEIGO|^JUNTADA|^EXPEDI|^DECORRIDO|^CONFIRMADA|^LEITURA|^ATO ")
 
 
@@ -63,7 +70,7 @@ def tabela_intimacoes(bloco):
 
 
 def movimentos(t):
-    proc = re.search(r"Processo (\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4})", t)
+    proc = re.search(r"Processo:? (\d{7}-\d{2}\.\d{4}\.\d\.\d{2}\.\d{4})", t)
     blocos = []
     # blocos normais
     for m in re.finditer(rf"\nData: ({DATA})\nMovimenta[çc][ãa]o: (.+?)\n(.*?)PROJUDI - Processo: [\d.\-]+ - Ref\. mov\. (\d+)\.0", t, re.S):
@@ -75,8 +82,13 @@ def movimentos(t):
     # seq dos blocos com erro: anterior + 1
     for i, b in enumerate(blocos):
         if b["seq"] is None:
-            ant = next((x["seq"] for x in reversed(blocos[:i]) if x["seq"]), 0)
-            b["seq"] = ant + 1; b["seq_deduzido"] = True
+            ant = next((x["seq"] for x in reversed(blocos[:i]) if x["seq"]), None)
+            if ant is not None:
+                b["seq"] = ant + 1
+            else:  # dossiê parcial que começa num movimento com erro: conta para trás a partir do próximo seq
+                j, prox = next(((j, x["seq"]) for j, x in enumerate(blocos[i:], i) if x["seq"]), (None, None))
+                b["seq"] = prox - (j - i) if prox else i + 1
+            b["seq_deduzido"] = True
     # textos de documentos (páginas "Ref. mov. N.k")
     out = []
     for b in blocos:
@@ -129,31 +141,82 @@ def textos_documento(t, seq, k="[1-9]"):
 PEDE_AJG = re.compile(r"(?is)(requer\w*|pleite\w*|pugna\w*|postula\w*|concess[ãa]o|deferimento|conceder|seja[mn]? (?:deferid|concedid)\w*)[^.;]{0,160}?(gratuidade|justi[çc]a gratuita|assist[êe]ncia judici[áa]ria gratuita|benef[íi]cios? da (?:justi[çc]a|assist))")
 
 
-def marcos(movs):
+def partes_das_intimacoes(movs):
+    """Partes quando a capa do processo não veio no dossiê: nomes das tabelas de intimação e dos decursos."""
+    vistos = {}
+    for m in movs:
+        for r in m.get("intimacoes", []):
+            if r.get("nome"):
+                vistos.setdefault(r["nome"], {"tipo": r["polo"], "nome": r["nome"], "advogados": []})
+        dp = re.match(r"DECORRIDO PRAZO DE (.+)", m["mov"])
+        if dp and "JUIZ" not in dp.group(1):
+            n = dp.group(1).strip(" .")
+            vistos.setdefault(n, {"tipo": "", "nome": n, "advogados": []})
+    return list(vistos.values())
+
+
+def marcos(movs, parcial=False):
     def eh(m, rx): return bool(rx.search(m["mov"])) and not NAO_ATO.search(m["mov"])
+    avisos, fora = [], False
     rec = [m for m in movs if "INTERPOSI" in m["mov"] and "RECURSO" in m["mov"]]
     sent = next((m for m in movs if eh(m, ATO_MERITO)), None)
     emb, dec = [], None
+    ini = movs[0]["seq"] if movs else None
+    if sent and parcial:
+        # dossiê parcial: embargos contra ato de mérito ANTES do 1º ato de mérito = o dossiê começou depois da sentença
+        sinais = [m for m in movs if m["seq"] < sent["seq"] and (
+            ("CONCLUSOS PARA SENTEN" in m["mov"] and "EMBARGOS" in m["mov"]) or
+            (m["mov"].startswith("JUNTADA") and "EMBARGOS DE DECLARA" in m["mov"]
+             and ATO_MERITO.search((m.get("ref_evento") or {}).get("mov", ""))))]
+        if sinais:
+            fora = True
+            emb = [m for m in movs if m["seq"] < sent["seq"] and m["mov"].startswith("JUNTADA") and "EMBARGOS DE DECLARA" in m["mov"]]
+            dec, sent = sent, None
+            avisos.append(f"O dossiê começa no mov. {ini}, depois da sentença: o mov. {dec['seq']} ({dec['data']}) foi tomado como decisão "
+                          f"dos embargos. Informe a data e o mov. da sentença" + ("" if emb else " e dos embargos")
+                          + ", ou gere o dossiê a partir da sentença.")
     if sent:
         emb = [m for m in movs if "EMBARGOS DE DECLARA" in m["mov"] and m["mov"].startswith("JUNTADA") and m["seq"] > sent["seq"]]
         if emb:
             dec = next((m for m in movs if m["seq"] > emb[-1]["seq"] and eh(m, ATO_EMBARGOS)), None)
+        if parcial:
+            avisos.append(f"Dossiê a partir do mov. {ini}: confira se o mov. {sent['seq']} ({sent['data']}, {sent['mov']}) é mesmo a sentença"
+                          + ("." if emb else " e se não houve embargos de declaração antes do início do dossiê."))
+    elif not fora and movs:
+        avisos.append(f"O dossiê (mov. {ini} em diante) não traz a sentença: gere-o a partir da sentença.")
     base = dec or sent
     rel = lambda m: base and m["seq"] > base["seq"] and (
         m.get("ref_seq") == base["seq"] or m.get("erro_exportacao") or
         (m.get("ref_evento") or {}).get("data") == base["data"] and (m.get("ref_evento") or {}).get("mov", "")[:20] == base["mov"][:20])
     intim = [m for m in movs if rel(m) and re.search(r"EXPEDI[ÇC][ÃA]O DE INTIMA|CONFIRMADA A INTIMA|LEITURA DE INTIMA|DECORRIDO PRAZO|RENÚNCIA|Ren[úu]ncia", m["mov"] + " " + m["complemento"])]
     guias = [m for m in movs if m.get("guia") or m.get("pagamento_guia")]
-    return {"sentenca": sent, "embargos": emb, "decisao_embargos": dec, "ato_base": base,
-            "intimacoes_ato_base": intim, "recursos": rec, "guias": guias}
+    return {"sentenca": sent, "sentenca_fora_do_dossie": fora, "embargos": emb, "decisao_embargos": dec, "ato_base": base,
+            "intimacoes_ato_base": intim, "recursos": rec, "guias": guias, "avisos": avisos}
 
 
 def main():
-    if len(sys.argv) < 2:
+    args = sys.argv[1:]
+    corte = None
+    if "--a-partir-do-mov" in args:
+        i = args.index("--a-partir-do-mov")
+        if i + 1 >= len(args) or not args[i + 1].isdigit():
+            sys.exit("Informe o número da movimentação: --a-partir-do-mov N (ex.: o seq. da sentença).")
+        corte = int(args[i + 1]); del args[i:i + 2]
+    arqs = [a for a in args if not a.startswith("--")]
+    if not arqs:
         print(__doc__); sys.exit(1)
-    t = "\n" + texto(sys.argv[1])
+    t = "\n" + texto(arqs[0])
     proc, movs = movimentos(t)
-    res = {"processo": proc, "partes": partes(t), "marcos": marcos(movs)}
+    if corte:
+        movs = [m for m in movs if m["seq"] >= corte]
+    if not movs:
+        sys.exit("Nenhuma movimentação reconhecida no dossiê" + (f" a partir do mov. {corte}" if corte else "") + ".")
+    parcial = movs[0]["seq"] > 1
+    pts, fonte = partes(t), "capa do processo"
+    if not pts:
+        pts, fonte = partes_das_intimacoes(movs), "tabelas de intimação (a capa do processo não veio no dossiê)"
+    res = {"processo": proc, "recorte": {"inicio": movs[0]["seq"], "fim": movs[-1]["seq"], "parcial": parcial},
+           "partes": pts, "partes_fonte": fonte, "marcos": marcos(movs, parcial)}
     for r in res["marcos"]["recursos"]:
         doc = textos_documento(t, r["seq"])
         r["texto_peticao"] = doc[:20000]
@@ -163,6 +226,17 @@ def main():
         r["guias_citadas"] = sorted(set(re.findall(r"\b\d{8}-\d\b", doc)))
         pet = textos_documento(t, r["seq"], "1")
         r["pede_gratuidade"] = [re.sub(r"\s+", " ", pet[max(0, k.start() - 60): k.end() + 60]) for k in PEDE_AJG.finditer(pet)][:3]
+        r["aditamento"] = bool(ADITAMENTO.search(re.sub(r"\s+", " ", pet[:4000])))
+    mc = res["marcos"]
+    if parcial and mc["sentenca"] and not mc["embargos"]:
+        for r in mc["recursos"]:
+            pet = re.sub(r"\s+", " ", textos_documento(t, r["seq"], "1"))
+            k = CITA_EMBARGOS.search(pet)
+            if not k:
+                continue
+            mc["avisos"].append(f"Atenção: a petição do recurso (mov. {r['seq']}) fala em embargos de declaração (\"…{pet[max(0, k.start() - 50): k.end() + 40].strip()}…\"). "
+                                f"O mov. {mc['sentenca']['seq']} pode ser a decisão dos embargos, e não a sentença: confira antes de assinar.")
+            break
     if "--todos" in sys.argv:
         res["movimentos"] = movs
     print(json.dumps(res, ensure_ascii=False, indent=1))

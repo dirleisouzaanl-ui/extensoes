@@ -44,6 +44,10 @@ def main():
                      hora_pagamento=p["hora_pagamento"], valor_recolhido=p["valor_recolhido"], valor_guia=p["valor_guia"], situacao="PAGO")
     usadas, saida = set(), []
     recursos = {r["seq"]: r for r in m["recursos"]}
+    citada_por = {}  # guia citada nos documentos de um recurso fica reservada a ele
+    for r in m["recursos"]:
+        for n in r.get("guias_citadas", []):
+            citada_por.setdefault(n, set()).add(r["seq"])
     vistos = {}
     for rc in recs:
         r = recursos[rc["seq"]]
@@ -53,13 +57,18 @@ def main():
             res.update(modelo=vistos[nome]["modelo"], aditamento_de=vistos[nome]["seq"])
             res["pontos"].append(f"Mov. {rc['seq']} é nova petição de {nome} (aditamento/complemento do recurso do mov. {vistos[nome]['seq']}).")
             saida.append(res); continue
+        if r.get("aditamento"):  # aditamento cujo recurso original ficou fora do dossiê
+            res.update(modelo=None, aditamento_de="anterior ao dossiê")
+            res["pontos"].append(f"Mov. {rc['seq']} é aditamento de recurso de {nome or 'parte não identificada'} interposto antes do início do dossiê "
+                                 f"(mov. {lt.get('recorte', {}).get('inicio', '?')}): gere o dossiê a partir da sentença para certificar esse recurso.")
+            saida.append(res); continue
         vistos[nome] = res
         interp = d(r["data"])
         if PUBLICO.search(nome):
             res.update(modelo="C", preparo="ISENTO (art. 1.007, § 1º, CPC)", situacao="REGULAR")
         else:
             # guia: citada na petição > vinculada antes/até 48 h da interposição > vinculada depois (Secretaria)
-            cand = [g for n, g in guias.items() if n not in usadas]
+            cand = [g for n, g in guias.items() if n not in usadas and rc["seq"] in citada_por.get(n, {rc["seq"]})]
             cit = [g for g in cand if g["numero"] in r.get("guias_citadas", [])]
             def seqg(g): return g.get("vinculacao_seq") or g.get("info_pagamento_seq") or 0
             antes = sorted([g for g in cand if seqg(g) < rc["seq"]], key=seqg)

@@ -18,6 +18,9 @@ python3 -I scripts/recorrente.py lt.json
 3. **Advogado que juntou** (campo "Por:") → a parte que ele representa no cadastro. **Só indício**: a parte pode
    ter vários advogados e o advogado pode representar mais de uma parte. Sai sempre com `confirmar`.
 
+Sem a capa do processo (dossiê parcial), o cadastro vem das tabelas de intimação. Se o nome da petição não casar com
+nenhuma parte, ele é usado como recorrente e vai para `confirmar`.
+
 Nunca deduzir o recorrente por quem perdeu a ação, pela posição de autor/réu ou pelo "Leitor" da intimação.
 
 ## Saída

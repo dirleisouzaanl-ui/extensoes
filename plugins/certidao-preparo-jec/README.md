@@ -16,13 +16,21 @@ A contagem em dias úteis usa a regra e o calendário da skill `prazo-juizado-tj
 
 ## Instalar
 
-Instale `plugins/certidao-preparo-jec-1.0.1.zip` como os plugins anteriores.
+Instale `plugins/certidao-preparo-jec-1.1.0.zip` como os plugins anteriores.
+
+## Dossiê parcial
+
+O dossiê pode começar numa movimentação (gerado assim no PROJUDI, ou cortado com `--a-partir-do-mov N`). Comece pela
+**sentença**. Se o dossiê começar depois dela, ou sem a capa, a certidão sai com o que falta marcado em
+**CONFIRMAR ANTES DE ASSINAR** (detalhes em `skills/certidao-preparo/SKILL.md`).
 
 ## Testes
 
 ```
-python3 tests/run_tests.py PASTA_DOS_DOSSIES --esperado PASTA_DOS_DOSSIES/esperado.json
+python3 tests/run_tests.py PASTA_DOS_DOSSIES --esperado PASTA_DOS_DOSSIES/esperado.json [--recortar]
 ```
+
+`--recortar` repete cada caso com o dossiê cortado de várias formas e confere que o resultado não muda.
 
 Os dossiês e o gabarito real têm dados pessoais e não entram no repositório. O formato do gabarito está em
 `tests/esperado.exemplo.json`.
