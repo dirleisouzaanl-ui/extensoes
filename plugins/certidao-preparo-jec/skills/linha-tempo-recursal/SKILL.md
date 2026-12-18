@@ -26,7 +26,10 @@ python3 -I scripts/linha_tempo.py DOSSIE.(pdf|txt) [--a-partir-do-mov N] [--leit
 - **Tabela colada** (`--leituras`, pode repetir): a tabela do + da intimação copiada do PROJUDI, no formato do
   navegador (tabulações) ou do PDF (células quebradas). Cada linha é achada pelo nome da parte (ou por todas as
   palavras fortes dele) seguido de Prazo, Urgente, Pessoal, Online e das quatro datas; o Leitor termina no próximo
-  polo, rodapé ou nome de parte. Se o texto trouxer várias tabelas, é dividido em cada "Referente ao evento (seq. N)".
+  polo ("Promovente/Promovido" ou "Polo Ativo/Passivo"), cabeçalho, rodapé, próxima movimentação ou nome de parte;
+  na cópia da tela (com tabulações), no fim da linha. "(Leitura automática em…)" vai para `automatica`, e a "Data de
+  veiculação no DJEN" da coluna Online, para `djen` (também na tabela exportada no PDF, onde antes podia ser lida como
+  Data de Leitura). Se o texto trouxer várias tabelas, é dividido em cada "Referente ao evento (seq. N)".
   Vai para `marcos.leituras_coladas` (arquivo, linhas, `ref_seq`, `exp_seq`) só a tabela do ato-base; a de outro
   evento ou com leitura anterior ao ato fica de fora, com aviso em `marcos.avisos`.
 - **Guias**: "Vinculação de Guia…" (nº, valor, PENDENTE/PAGO, quem vinculou) e "Informação de Pagamento…"

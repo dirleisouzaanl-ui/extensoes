@@ -16,14 +16,15 @@ A contagem em dias úteis usa a regra e o calendário da skill `prazo-juizado-tj
 
 ## Instalar
 
-Instale `plugins/certidao-preparo-jec-1.2.0.zip` como os plugins anteriores.
+Instale `plugins/certidao-preparo-jec-1.2.1.zip` como os plugins anteriores.
 
 ## O que enviar
 
 1. O **PDF do processo gerado a partir da sentença**.
 2. Se a tabela da intimação não veio no PDF ("Erro ao adicionar documento"), **cole junto a tabela do +** da
    EXPEDIÇÃO ou da CONFIRMADA da decisão que abre o prazo (a sentença ou, havendo embargos, a decisão deles). Pode
-   copiar do navegador ou do PDF. Com ela, a certidão usa a Data de Leitura real, e não a ciência tácita.
+   copiar do navegador ou do PDF, ou copiar a lista de movimentações da tela com os + abertos: o plugin fica com a
+   tabela da decisão certa. Com ela, a certidão usa a Data de Leitura real, e não a ciência tácita.
 
 ## Dossiê parcial
 

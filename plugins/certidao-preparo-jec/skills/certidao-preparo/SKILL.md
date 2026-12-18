@@ -20,10 +20,13 @@ dossiê inteiro ocupa muito espaço na conversa.
 
 **Tabela de intimações colada.** Quando o usuário colar, junto com o PDF, a tabela do **+** da intimação (Nome,
 Prazo, Urgente, Pessoal, Online, Data de Leitura, Data de Cumprimento, Data Decurso, Data de Renúncia de Prazo,
-Status, Leitor), salve só esse trecho num .txt numa pasta própria do scratchpad e passe com `--leituras`. Serve
+Status, Leitor) — ou a lista de movimentações copiada da tela com os + abertos —, salve o trecho num .txt numa
+pasta própria do scratchpad e passe com `--leituras`. Serve
 para o caso mais comum de erro: o PDF não traz a tabela ("Erro ao adicionar documento") e a leitura ficaria pela
 ciência tácita. Aceita a cópia do navegador (colunas com tabulação) e a do PDF (células quebradas em linhas), com
-ou sem a linha do movimento ("Referente ao evento (seq. N)… expedição seq. N"). Se ela não for colada e a tabela
+ou sem a linha do movimento ("Referente ao evento (seq. N)… expedição seq. N"), com "Polo Ativo/Passivo" ou
+"Promovente/Promovido", com a "Data de veiculação no DJEN" na coluna Online e a "(Leitura automática em…)" no Leitor
+(a nota da certidão explica quando a leitura automática caiu em dia não útil). Se ela não for colada e a tabela
 faltar no PDF, peça ao usuário só essa tabela (do + da EXPEDIÇÃO ou da CONFIRMADA da decisão que abre o prazo),
 não o dossiê inteiro.
 

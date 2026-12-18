@@ -64,6 +64,9 @@ def tabela_intimacoes(bloco):
         if not m:
             out.append({"polo": l["polo"], "bruto": s}); continue
         resto = m.group(6)
+        dj = re.match(r"Data\s+de\s+veicula[çc][ãa]o\s+no\s+DJEN:?\s*(\d{2}/\d{2}/\d{4})\s*", resto, re.I)
+        if dj:
+            resto = resto[dj.end():]
         toks = re.findall(rf"{DATA}(?:\s+\d{{2}}:\d{{2}}(?::\d{{2}})?)?|(?<!\S)-(?!\S)", resto)[:4]
         toks += ["-"] * (4 - len(toks))
         pos = 0
@@ -71,7 +74,7 @@ def tabela_intimacoes(bloco):
             pos = resto.find(tk, pos) + len(tk)
         status = resto[pos:].strip()
         out.append({"polo": l["polo"], "nome": m.group(1).strip(), "prazo": m.group(2), "leitura": toks[0], "cumprimento": toks[1],
-                    "decurso": toks[2], "renuncia": toks[3], "status_leitor": status})
+                    "decurso": toks[2], "renuncia": toks[3], "status_leitor": status, **({"djen": dj.group(1)} if dj else {})})
     return out
 
 
@@ -86,17 +89,38 @@ def sem_acento_mapa(s):
 
 # Tabela de intimações colada (o + da EXPEDIÇÃO/CONFIRMADA): Nome | Prazo | Urgente | Pessoal | Online | Data de Leitura |
 # Data de Cumprimento | Data Decurso | Data de Renúncia de Prazo | Status | Leitor. Vem em tabulações (cópia da tela) ou
-# quebrada em linhas (cópia do PDF): é lida sem acentos e com os espaços juntados.
+# quebrada em linhas (cópia do PDF): é lida sem acentos e com os espaços juntados. Na coluna Online pode vir
+# "Data de veiculação no DJEN: dd/mm/aaaa"; no Leitor, "(Leitura automática em dd/mm/aaaa às hh:mm)".
 DT_COL = r"\d{2}/\d{2}/\d{4}(?: (?:AS )?\d{2}:\d{2}(?::\d{2})?)?"
 NUCLEO_COL = (r" ?(\d+ DIAS?(?: UTEIS| CORRIDOS)?|\d+ DE [A-Z]+ DE \d{4}|-) (SIM|NAO) (SIM|NAO) (SIM|NAO)"
+              r"(?: DATA DE VEICULACAO NO DJEN:? (\d{2}/\d{2}/\d{4}))?"
               + "".join(rf" ({DT_COL}|-)" for _ in range(4)))
 STATUS_COL = r"LIDA, PRAZO VENCIDO|LIDA, RENUNCIA DE PRAZO|LIDA, CUMPRIDA|CUMPRIDA|AGUARDANDO LEITURA|PRAZO VENCIDO|RENUNCIA DE PRAZO|CANCELADA|LIDA"
-POLO_COL = r"PROMOVENTE|PROMOVIDO|REQUERENTE|REQUERIDO|AUTOR|REU|EXEQUENTE|EXECUTADO|TERCEIRO|ADVOGADO"
+POLO_COL = r"PROMOVENTE|PROMOVIDO|REQUERENTE|REQUERIDO|AUTOR|REU|EXEQUENTE|EXECUTADO|TERCEIRO|ADVOGADO|POLO ATIVO|POLO PASSIVO"
+# onde o Leitor termina: polo, cabeçalho da tabela, rótulos da lista de movimentações, rodapé, próxima movimentação
+FIM_LEITOR = (rf"\b(?:{POLO_COL}|NOME PRAZO|INTIMACOES|ARQUIVOS)\b|PROJUDI - PROCESSO"
+              r"|\b\d+ \d{2}/\d{2}/\d{4} \d{2}:\d{2}")
+AUTOMATICA = r" ?\(? ?LEITURA AUTOMATICA EM (\d{2}/\d{2}/\d{4})(?: (?:AS )?(\d{2}:\d{2}))?\)?"
+
+
+def espacos_juntados(txt):
+    """Texto com cada sequência de espaços virando um só; devolve também as posições dos espaços que tinham quebra de
+    linha e dos que tinham tabulação (a cópia da tela traz uma linha por parte, com as colunas em tabulações)."""
+    out, quebras, tabs, pos = [], set(), set(), 0
+    for x in re.finditer(r"\s+|\S+", txt):
+        v = x.group()
+        if v.isspace():
+            if "\n" in v: quebras.add(pos)
+            if "\t" in v: tabs.add(pos)
+            v = " "
+        out.append(v); pos += len(v)
+    return "".join(out), quebras, tabs
 
 
 def linhas_coladas(txt, nomes):
-    """Uma linha da tabela colada por parte do cadastro: nome, prazo, leitura, cumprimento, decurso, renúncia, status, leitor."""
-    tw = re.sub(r"\s+", " ", txt)
+    """Uma linha da tabela colada por parte do cadastro: nome, prazo, leitura, cumprimento, decurso, renúncia, status,
+    leitor, leitura automática e data do DJEN (quando a tabela as traz)."""
+    tw, quebras, tabs = espacos_juntados(txt)
     tn, mapa = sem_acento_mapa(tw)
     norm = lambda x: re.sub(r"\s+", " ", sem_acento_mapa(x)[0]).strip()
     outros = [norm(n) for n in nomes if norm(n)]
@@ -111,23 +135,35 @@ def linhas_coladas(txt, nomes):
             achou = [k for k in re.finditer(NUCLEO_COL, tn)
                      if all(w in tn[max(0, k.start() - len(nn) - 60): k.start()].split() for w in fortes)]
         for k in achou:
-            g = k.groups()[-8:]
-            dts = [x.replace(" AS ", " ") for x in g[4:8]]
-            resto = tn[k.end():k.end() + 240]
-            st = re.match(rf" ?({STATUS_COL})\b", resto)
+            g = k.groups()[-9:]
+            dts = [x.replace(" AS ", " ") for x in g[5:9]]
+            st = re.match(rf" ?({STATUS_COL})\b", tn[k.end():k.end() + 40])
             ini = k.end() + (st.end() if st else 0)
-            corte = len(resto)
-            for r in [re.search(rf"\b(?:{POLO_COL})\b|PROJUDI - PROCESSO", tn[ini:ini + 240])] + [re.search(re.escape(o), tn[ini:ini + 240]) for o in outros]:
+            corte = 240
+            for r in [re.search(FIM_LEITOR, tn[ini:ini + 240])] + [re.search(re.escape(o), tn[ini:ini + 240]) for o in outros]:
                 if r and r.start() > 1:
                     corte = min(corte, r.start())
+            if any(mapa[k.start()] <= t <= mapa[min(ini, len(mapa) - 1)] for t in tabs):  # cópia da tela: o Leitor acaba na linha
+                q = [mapa[ini + j] for j in range(min(corte, len(tn) - ini)) if mapa[ini + j] in quebras]
+                if q:
+                    corte = min(corte, next(j for j in range(corte) if mapa[ini + j] == q[0]))
             fim = min(ini + corte, len(tn))
-            leitor = " ".join(tw[mapa[ini]:mapa[fim - 1] + 1].split()[:7]) if fim > ini else ""
+            auto = re.search(AUTOMATICA, tn[ini:fim])
+            if auto:
+                fim_nome = ini + auto.start()
+                automatica = auto.group(1) + (" " + auto.group(2) if auto.group(2) else "")
+            else:
+                fim_nome, automatica = fim, None
+            leitor = " ".join(tw[mapa[ini]:mapa[fim_nome - 1] + 1].split()[:7]) if fim_nome > ini else ""
             chave = (nome, dts[0], dts[1])
             if chave in vistos:
                 continue
             vistos.add(chave)
-            out.append({"nome": nome, "prazo": g[0].lower(), "pessoal": g[2], "online": g[3], "leitura": dts[0], "cumprimento": dts[1],
-                        "decurso": dts[2], "renuncia": dts[3], "status": st.group(1) if st else "", "leitor": leitor})
+            linha = {"nome": nome, "prazo": g[0].lower(), "pessoal": g[2], "online": g[3], "leitura": dts[0], "cumprimento": dts[1],
+                     "decurso": dts[2], "renuncia": dts[3], "status": st.group(1) if st else "", "leitor": leitor}
+            if automatica: linha["automatica"] = automatica
+            if g[4]: linha["djen"] = g[4]
+            out.append(linha)
     return out
 
 

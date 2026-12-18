@@ -89,6 +89,22 @@ def dias_intimacao(it):
     return int(x.group(1)) if x else None
 
 
+def nota_leitura(row, P):
+    """Como a tabela colada registra a leitura: leitura automática (com a regra do dia não útil), leitor e DJEN."""
+    t = ""
+    if row.get("automatica"):
+        a = row["automatica"]
+        t = f"leitura automática em {a[:10]}" + (f" às {a[11:]}" if len(a) > 10 else "")
+        if a[:10] != row["leitura"][:10]:
+            t += (", dia não útil: vale o 1º dia útil seguinte, art. 5º, §§ 2º e 3º, da Lei 11.419/06" if not P.util(d(a[:10]))
+                  else f", e não em {row['leitura'][:10]}: conferir")
+    elif row.get("leitor") not in (None, "", "-"):
+        t = f"leitor: {row['leitor']}"
+    if row.get("djen"):
+        t += ("; " if t else "") + f"veiculada também no DJEN em {row['djen']}"
+    return f" ({t})" if t else ""
+
+
 def janela_leitura(ints, P):
     """Período em que pode cair a leitura da intimação do ato-base pelo portal: da 1ª expedição
     até a ciência tácita da última (expedição + 10 dias corridos, ou o 1º dia útil seguinte)."""
@@ -127,7 +143,7 @@ def intimacao(m, nome, P):
         seq = seq_confirmacao(ints, c.get("exp_seq"))
         r = {"tipo": "leitura", "data": row["leitura"][:10], "seq": seq, "fonte": "tabela colada", "leitor": row.get("leitor", ""),
              "prazo_intimacao": row.get("prazo"),
-             "obs": f"Data de Leitura da tabela colada: {row['leitura']}" + (f" (leitor: {row['leitor']})" if row.get("leitor") not in ("", "-") else "") + "."}
+             "obs": f"Data de Leitura da tabela colada: {row['leitura']}{nota_leitura(row, P)}."}
         if len(datas) > 1:
             r["confirmar"] = True
             r["obs"] += f" A tabela colada tem mais de uma leitura para {nome} ({', '.join(datas)}): usei {r['data']}; conferir."

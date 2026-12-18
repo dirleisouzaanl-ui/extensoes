@@ -64,6 +64,36 @@ S.A.
 - 02/12/2026 - LIDA, PRAZO VENCIDO Projudi
 BETA COMÉRCIO LTDA 10 dias úteis Não Não Sim - - - - AGUARDANDO LEITURA -
 """
+# cópia da lista de movimentações da tela: "Polo Ativo/Passivo", leitura automática no Leitor e DJEN na coluna Online
+H2 = "Nome\tPrazo\tUrgente\tIntimação Pessoal\tIntimação Online\tData de Leitura\tData de Cumprimento\tData Decurso\tData de Renúncia de Prazo\tStatus\tLeitor\n"
+TELA = (" Intimações\t56\t10/11/2026 11:24:09\tCONFIRMADA A INTIMAÇÃO ELETRÔNICA\n"
+        "Referente ao evento (seq. 54) HOMOLOGADA A DECISÃO DO JUIZ LEIGO (03/11/2026) e ao evento de expedição seq. 55.\nSISTEMA PROJUDI\n"
+        "Polo Ativo\n" + H2 +
+        "MARIA DA SILVA TESTE\t10 dias úteis\tNão\tNão\tSim \t16/11/2026 23:59\t-\t-\t10/11/2026 11:24\tLIDA, RENÚNCIA DE PRAZO\tJoana Exemplo Lima\n\n"
+        "Polo Passivo\n" + H2 +
+        "ACME CRÉDITO S.A.\t10 dias úteis\tNão\tNão\tSim \t16/11/2026 23:59\t-\t02/12/2026\t-\tLIDA, PRAZO VENCIDO\t"
+        "ACME CRÉDITO S.A.(Leitura automática em 14/11/2026 às 23:59)\n\n"
+        " Intimações\t46\t12/06/2026 00:26:54\tCONFIRMADA A INTIMAÇÃO ELETRÔNICA\n"
+        "Referente ao evento (seq. 35) JUNTADA DE ATO ORDINATÓRIO (01/06/2026) e ao evento de expedição seq. 37.\nSISTEMA PROJUDI\n"
+        "Polo Passivo\n" + H2 +
+        "ACME CRÉDITO S.A.\t5 dias úteis\tNão\tNão\tSim  Data de veiculação no DJEN: 10/06/2026\t11/06/2026 23:59\t-\t19/06/2026\t-\t"
+        "LIDA, PRAZO VENCIDO\tACME CRÉDITO S.A.(Leitura automática em 11/06/2026 às 23:59)\n")
+# tabela exportada no PDF com a data do DJEN na coluna Online (não pode virar Data de Leitura)
+EXPORTADA = """Status Leitor
+Promovido
+ACME CRÉDITO S.A. 5 dias úteis Não Não Sim Data de
+veiculação no
+DJEN:
+10/06/2026
+11/06/2026
+23:59
+- 19/06/2026 - LIDA, PRAZO
+VENCIDO
+ACME CRÉDITO S.A.(Leitura
+automática em
+11/06/2026 às
+23:59)
+"""
 INTS = [{"seq": 55, "data": "04/11/2026", "mov": "EXPEDIÇÃO DE INTIMAÇÃO", "erro_exportacao": True},
         {"seq": 56, "data": "10/11/2026", "mov": "CONFIRMADA A INTIMAÇÃO ELETRÔNICA", "erro_exportacao": True}]
 falhas = []
@@ -93,6 +123,16 @@ for fmt, txt in (("navegador", CAB + TAB), ("PDF", PDF)):
         confere(f"{fmt}: leitura de ACME", (ac["leitura"], ac["decurso"], ac["status"], ac["online"]), ("16/11/2026 23:59", "02/12/2026", "LIDA, PRAZO VENCIDO", "SIM"))
         confere(f"{fmt}: BETA sem leitura", (be["leitura"], be["status"]), ("-", "AGUARDANDO LEITURA"))
 
+for fmt, txt in (("tela", TELA), ("tela sem tabulações", TELA.replace("\t", "  "))):
+    lin = LT.linhas_coladas(txt, [p["nome"] for p in PARTES])
+    mr = [x for x in lin if x["nome"] == "MARIA DA SILVA TESTE"]
+    ac = sorted((x for x in lin if x["nome"] == "ACME CRÉDITO S.A."), key=lambda x: x["prazo"])
+    confere(f"{fmt}: leitor de MARIA", [x["leitor"] for x in mr], ["Joana Exemplo Lima"])
+    confere(f"{fmt}: ACME, leitura automática", [(x["leitura"], x.get("automatica"), x["decurso"], x.get("djen")) for x in ac],
+            [("16/11/2026 23:59", "14/11/2026 23:59", "02/12/2026", None), ("11/06/2026 23:59", "11/06/2026 23:59", "19/06/2026", "10/06/2026")])
+ex = LT.tabela_intimacoes(EXPORTADA)
+confere("PDF exportado com DJEN", [(x.get("leitura"), x.get("decurso"), x.get("djen")) for x in ex], [("11/06/2026 23:59", "19/06/2026", "10/06/2026")])
+
 # 2. a tabela tem de ser a da intimação da decisão que abre o prazo (ato-base, mov. 54)
 x = mc(); cols = LT.tabela_colada(CAB + TAB, PARTES, x, "t.txt")
 confere("tabela certa: usada", [(c.get("ref_seq"), c.get("exp_seq"), len(c["linhas"])) for c in cols], [(54, 55, 3)])
@@ -112,6 +152,10 @@ confere("duas tabelas: fica a do ato-base", ([c.get("ref_seq") for c in cols], x
 cols = LT.tabela_colada(CAB + TAB, PARTES, mc(), "t.txt")
 r = C.intimacao(certidao_m(cols), "ACME CRÉDITO S.A.", P)
 confere("certidão: leitura colada", (r["tipo"], r["data"], r["seq"], bool(r.get("confirmar"))), ("leitura", "16/11/2026", 56, False))
+x = mc(); cols = LT.tabela_colada(TELA, PARTES, x, "t.txt")  # tela: a do evento 35 fica de fora
+r = C.intimacao(certidao_m(cols), "ACME CRÉDITO S.A.", P)
+confere("certidão: leitura automática", (r["tipo"], r["data"], r["seq"], x["avisos"]), ("leitura", "16/11/2026", 56, []))
+confere("certidão: nota da leitura automática", "leitura automática em 14/11/2026 às 23:59, dia não útil" in r["obs"], True)
 cols = LT.tabela_colada(TAB, PARTES, mc(), "t.txt")  # só as linhas, sem o cabeçalho do movimento
 r = C.intimacao(certidao_m(cols), "ACME CRÉDITO S.A.", P)
 confere("certidão: só as linhas", (r["tipo"], r["data"], r["seq"]), ("leitura", "16/11/2026", 56))
