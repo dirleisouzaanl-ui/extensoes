@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: sisbajud-execucao-extrajudicial
+expected_outcome: |
+  Indica o mandado 07.215.002 (MANDADO - INTIMAÇÃO - Execução de Título Extrajudicial - Bloqueio SISBAJUD - Audiência Pós Penhora - EXECUTADO), com o prazo de 5 dias úteis para alegar impenhorabilidade ou excesso e a conversão da indisponibilidade em penhora sem termo, além da audiência do art. 53.

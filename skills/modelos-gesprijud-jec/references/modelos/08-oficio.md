@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - OFÍCIO – JECÍVEL
+## TEMPLATE - OFÍCIO – JECÍVEL
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894930/TEMPLATE+-+OF%C3%8DCIO.docx/e9be4d7c-cfe8-185d-72c7-42f314575057
 

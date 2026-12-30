@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - MANDADO - JECÍVEL
+## TEMPLATE - MANDADO - JECÍVEL
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894927/TEMPLATE+-+MANDADO+-+JEC%C3%8DVEL.docx/45396fbc-c58e-7296-e879-13cb46f2dc68
 

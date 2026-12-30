@@ -363,7 +363,7 @@ Atendido pelos Correios:
 
 ---
 
-##  Declaração de Residência
+## Declaração de Residência
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894960/Declara%C3%A7%C3%A3o+de+Resid%C3%AAncia.docx/cf84c94a-a5f9-fc92-94cc-cb6d487606fb
 

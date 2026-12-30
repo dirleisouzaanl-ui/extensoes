@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - CARTA - INTIMAÇÃO - JECÍVEL
+## TEMPLATE - CARTA - INTIMAÇÃO - JECÍVEL
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894917/TEMPLATE+-+CARTA+-+INTIMA%C3%87%C3%83O+-+JEC%C3%8DVEL.docx/41b25fd9-4bdf-8e35-9453-ed02266d37bc
 

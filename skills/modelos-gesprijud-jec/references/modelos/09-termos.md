@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - TERMO - JECÍVEL
+## TEMPLATE - TERMO - JECÍVEL
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894933/TEMPLATE+-+TERMO.docx/8f5e0b63-36f9-8b3b-b88a-e3edbb5758d8
 

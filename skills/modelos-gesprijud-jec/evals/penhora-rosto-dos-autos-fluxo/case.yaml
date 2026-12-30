@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: penhora-rosto-dos-autos-fluxo
+expected_outcome: |
+  Indica a sequência termo 09.235 → ofício 08.213 (assinado pelo juiz) → intimação do executado pelo 02.226 (carta) ou 07.226 (mandado), com o prazo de 15 dias úteis para impugnar a penhora.

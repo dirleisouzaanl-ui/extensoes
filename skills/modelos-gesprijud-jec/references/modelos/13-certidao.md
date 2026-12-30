@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - CERTIDÃO
+## TEMPLATE - CERTIDÃO
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894936/TEMPLATE+-+CERTID%C3%83O.docx/e4b17aa6-fde9-f139-5c23-77c42076a25a
 

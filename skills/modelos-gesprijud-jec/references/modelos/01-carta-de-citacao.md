@@ -8,7 +8,7 @@
 
 ---
 
-## TEMPLATE TEMPLATE - CARTA - CITAÇÃO - JECÍVEL
+## TEMPLATE - CARTA - CITAÇÃO - JECÍVEL
 
 Arquivo: https://gesprijud.tjpr.jus.br/documents/52127994/69894909/TEMPLATE+-+CARTA+-+CITA%C3%87%C3%83O+-+JEC%C3%8DVEL.docx/eff7e756-f957-7b6c-8536-ec7f0b4277d7
 
