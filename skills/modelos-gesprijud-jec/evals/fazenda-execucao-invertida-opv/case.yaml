@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: fazenda-execucao-invertida-opv
+expected_outcome: |
+  Indica a carta 02.274 para o exequente se manifestar sobre o cálculo e a retenção legal (10 dias úteis; silêncio vale como concordância) e, depois, a OPV 10.273 do valor principal, com pagamento em 2 meses contados da leitura da intimação.

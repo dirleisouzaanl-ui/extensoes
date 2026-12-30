@@ -1,38 +1,50 @@
 ---
 name: modelos-gesprijud-jec
-description: Indica e explica os modelos padronizados do GESPRIJUD/TJPR para o Juizado Especial Cível (180 modelos de código CC.NNN, como 02.208 ou 07.214, chancelados pela Corregedoria e disponíveis no PROJUDI) — qual usar em cada ato, o que o texto diz, prazo, fundamento legal, quem assina, variáveis e a sequência termo → ofício → intimação. Acionar sempre que o usuário citar GESPRIJUD, "modelo padronizado", "modelo padrão", "modelo da Corregedoria" ou um código no formato 00.000, e também ao conferir, auditar, redigir ou adaptar carta, mandado, carta precatória, ofício, termo ou certidão do Juizado Cível segundo o padrão institucional, inclusive em correição ou ao criar modelo próprio. Para os modelos próprios da vara (código numérico de seis dígitos), a skill é modelos-documentos-projudi.
+description: Indica e explica os modelos padronizados do GESPRIJUD/TJPR para o Juizado Especial Cível e o Juizado Especial da Fazenda Pública (233 modelos de código CC.NNN, como 02.208, 07.214, 02.271.001 ou 10.273, chancelados pela Corregedoria e disponíveis no PROJUDI) — qual usar em cada ato, o que o texto diz, prazo, fundamento legal, quem assina, variáveis e a sequência entre os modelos (termo → ofício → intimação; cálculo → impugnação → OPV ou precatório). Acionar sempre que o usuário citar GESPRIJUD, "modelo padronizado", "modelo padrão", "modelo da Corregedoria" ou um código no formato 00.000, e também ao conferir, auditar, redigir ou adaptar carta, mandado, carta precatória, ofício, termo, certidão ou requisição de pequeno valor (OPV/RPV) dos Juizados Cível e da Fazenda Pública segundo o padrão institucional, inclusive em correição ou ao criar modelo próprio. Para os modelos próprios da vara (código numérico de seis dígitos), a skill é modelos-documentos-projudi.
 ---
 
-# Modelos GESPRIJUD — Juizado Especial Cível
+# Modelos GESPRIJUD — Juizados Especiais Cível e da Fazenda Pública
 
-Base formada pela leitura integral dos 189 arquivos do quadro "Juizado Especial Cível" do
-GESPRIJUD (180 modelos numerados, 8 templates de categoria e 1 declaração de residência),
-colhidos em 30/12/2026 de <https://gesprijud.tjpr.jus.br/quadros-de-modelos-projudi-juizados>.
+Base formada pela leitura integral dos arquivos de dois quadros do GESPRIJUD, colhidos em
+30/12/2026 de <https://gesprijud.tjpr.jus.br/quadros-de-modelos-projudi-juizados>:
+
+- **Juizado Especial Cível (JEC)** — 189 arquivos: 180 modelos numerados (faixa 200–269),
+  8 templates de categoria e 1 declaração de residência.
+- **Juizado Especial da Fazenda Pública (JEFP)** — 61 arquivos: 53 modelos numerados (faixa
+  270–299), 4 templates e 4 anexos de atendimento. O JEFP usa ainda 87 modelos da faixa 200.
 
 ## Onde está cada coisa
 
-- `references/guia.md` — ler antes de responder. Seção 2: tabela de decisão por ato (carta ×
-  precatória × mandado). Seção 3: fluxos encadeados. Seção 4: prazos e advertências. Seção 5:
-  estrutura, quem assina, variáveis do PROJUDI e campos preenchidos à mão. Seção 6: pontos de
-  atenção encontrados nos arquivos.
-- `references/catalogo.md` — lista completa por categoria, com a disponibilidade em JEC, JEFP e
-  JECrim e a assinatura de cada modelo.
-- `references/modelos/<categoria>.md` — texto integral. Os arquivos de precatória e de mandado
-  passam de 180 KB; em vez de abri-los inteiros, usar o script:
+- `references/guia.md` — Juizado Cível; ler antes de responder. Seção 2: tabela de decisão por
+  ato (carta × precatória × mandado). Seção 3: fluxos encadeados. Seção 4: prazos e advertências.
+  Seção 5: estrutura, quem assina, variáveis do PROJUDI e campos preenchidos à mão. Seção 6:
+  pontos de atenção encontrados nos arquivos.
+- `references/guia-jefp.md` — Fazenda Pública; ler quando o réu ou executado for ente público ou
+  o assunto for OPV, RPV ou precatório. Seção 1: quais modelos do Cível a Fazenda aproveita.
+  Seção 2: tabela de decisão. Seção 3: fluxo do cumprimento de sentença contra o ente. Seções 4
+  a 6: prazos, particularidades e pontos de atenção. Pressupõe o `guia.md` para o que é comum.
+- `references/catalogo.md` e `references/catalogo-jefp.md` — lista completa por categoria, com a
+  disponibilidade em JEC, JEFP e JECrim e a assinatura de cada modelo.
+- `references/modelos/` (Cível) e `references/modelos-jefp/` (Fazenda Pública) — texto integral,
+  um arquivo por categoria. Os de precatória e de mandado do Cível passam de 180 KB; em vez de
+  abri-los inteiros, usar o script, que procura nas duas competências:
 
 ```bash
 python3 scripts/modelo.py 07.214                  # texto integral e link do arquivo
 python3 scripts/modelo.py 09.235 08.213 02.226    # vários de uma vez
 python3 scripts/modelo.py --busca "rosto dos autos"   # modelos que contêm a expressão
-python3 scripts/modelo.py --lista 08              # títulos de uma categoria
+python3 scripts/modelo.py --lista 10              # títulos de uma categoria, com a competência
 ```
 
 Sem execução de código, procurar o cabeçalho `## 07.214` no arquivo da categoria e ler só aquela seção.
 
 ## Como escolher o modelo
 
-1. Identificar o ato e a fase do processo: conhecimento, cumprimento de sentença ou execução de
-   título extrajudicial. Há pares de modelos quase iguais em que a fase muda a consequência — no
+1. Identificar a competência pelo polo passivo: ente público, autarquia ou empresa pública →
+   Fazenda Pública, começando por `guia-jefp.md`; particulares → Cível. Na Fazenda, o modelo
+   próprio (faixa 270) prevalece; só na falta dele vale o modelo da faixa 200 marcado para o JEFP.
+   Depois, identificar o ato e a fase do processo: conhecimento, cumprimento de sentença ou
+   execução de título extrajudicial. Há pares de modelos quase iguais em que a fase muda a consequência — no
    cumprimento de sentença intima-se da penhora com 15 dias úteis para impugnar; na execução
    extrajudicial o executado é remetido à audiência pós-penhora, onde oferece embargos.
 2. Definir o meio: carta postal (01 citação, 02 intimação), mandado (07) ou carta precatória (04,
@@ -46,8 +58,9 @@ Sem execução de código, procurar o cabeçalho `## 07.214` no arquivo da categ
 6. Abrir o texto do modelo antes de afirmar prazo, fundamento ou redação. Os modelos se parecem
    muito e a memória troca um pelo outro com facilidade; o texto está a um comando de distância.
 7. Verificar na seção 3 do guia se o ato pertence a um fluxo e indicar o que vem antes e depois
-   (por exemplo, penhora no rosto dos autos: termo 09.235 → ofício 08.213 → intimação 02.226).
-8. Verificar na seção 6 se há ponto de atenção para o modelo indicado e avisar.
+   (por exemplo, penhora no rosto dos autos: termo 09.235 → ofício 08.213 → intimação 02.226; na
+   Fazenda, cálculo 02.270.003 → impugnação 02.271.001 → OPV 10.273).
+8. Verificar na seção 6 do guia correspondente se há ponto de atenção para o modelo indicado e avisar.
 
 ## Formato da resposta
 
@@ -82,9 +95,13 @@ vara e, na mesma resposta, o código GESPRIJUD equivalente.
 
 ## Limites
 
-- O quadro cobre só o **Juizado Especial Cível** (faixa 200–269). Fazenda Pública (270–299) e
-  Criminal (300+) estão na mesma página do site, mas não nesta base: dizer isso, sem improvisar um código.
-- O quadro do JEC não traz alvará, edital, RPV, ato ordinatório nem despacho, decisão ou sentença.
+- A base cobre o **Juizado Especial Cível** (faixa 200–269) e o **Juizado Especial da Fazenda
+  Pública** (270–299). O Juizado Criminal (300+) está na mesma página do site, mas não nesta
+  base: dizer isso, sem improvisar um código.
+- Nenhum dos dois quadros traz alvará, edital, ofício precatório, ato ordinatório nem despacho,
+  decisão ou sentença. Requisição de pequeno valor (OPV) só existe no quadro da Fazenda Pública.
+- Os modelos de OPV dão a forma do documento e os prazos que ele anuncia; não substituem a
+  conferência de teto, cálculo e retenções, nem os sistemas próprios de RPV e de precatório.
 - Os arquivos do site são de consulta; a versão vigente é a do modelo de mesmo nome no PROJUDI.
   Os pontos de atenção da seção 6 vêm desses arquivos — conferir no PROJUDI antes de afirmar que persistem.
 - Coleta de 30/12/2026. Código não encontrado pode ser modelo novo, "Modelo indisponível"

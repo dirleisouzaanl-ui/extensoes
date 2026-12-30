@@ -209,18 +209,19 @@ assinatura → "OBSERVAÇÃO" sobre consulta por chave de validação → quando
 "INSTRUÇÕES PARA PARTICIPAÇÃO DE AUDIÊNCIA NA MODALIDADE VIRTUAL" (Microsoft Teams, chave, link e
 QR Code).
 
-**Cartas precatórias (04):** urgência → prioridades da parte → ORIGEM → DEPRECANTE → DEPRECADO
-(preencher cidade/estado à mão) → "Referente ao(à)…" → observação com `$chaveAcessoProcesso` →
-"OBJETO: PROCEDER à: 1. CITAÇÃO/INTIMAÇÃO… 2. ADVERTÊNCIA…" → solicitação de contatos eletrônicos
-(telefone, WhatsApp, e-mail) → instrução ao oficial para perguntar por outros endereços →
-assinatura do juiz → número do cumprimento e prazo.
+**Cartas precatórias (04):** urgência → prioridades da parte → tipo de cumprimento → número do
+cumprimento e prazo → DEPRECANTE → DEPRECADO (preencher cidade/estado à mão) → ORIGEM →
+"Referente ao(à)…" → "OBJETO: PROCEDER à: 1. CITAÇÃO/INTIMAÇÃO… 2. ADVERTÊNCIA…" → solicitação de
+contatos eletrônicos (telefone, WhatsApp, e-mail) → instrução ao oficial para perguntar por outros
+endereços → assinatura do juiz → observação com `$chaveAcessoProcesso` → blocos de endereço e dúvidas.
 Havendo audiência virtual, o oficial deve **indagar se a parte tem estrutura técnica** e marcar
 "PODERÁ PARTICIPAR DA AUDIÊNCIA VIRTUAL: ( ) SIM ( ) NÃO"; se não tiver, a secretaria deprecada
 orienta sobre sala equipada.
 
-**Mandados (07):** tipo e natureza do cumprimento → urgência → prioridades → número/prazo → tipo
-do mandado → "O(A) Juiz(a) de Direito …, referente ao(à) … MANDA ao(à) Sr(a). Oficial(a) de
-Justiça que proceda à: …" → mesmos itens da precatória → blocos de endereço e dúvidas → assinatura.
+**Mandados (07):** tipo do mandado → urgência → prioridades → tipo e natureza do cumprimento →
+número/prazo → "O(A) Juiz(a) de Direito …, referente ao(à) … MANDA ao(à) Sr(a). Oficial(a) de
+Justiça que proceda à: …" → mesmos itens da precatória → solicitação de contatos e instrução ao
+oficial → blocos de endereço e dúvidas → assinatura → observação sobre a chave de validação.
 Os mandados de citação e intimação trazem a linha **"cumprimento preferencial por meio
 eletrônico"**; não a trazem os de constatação, remoção, penhora, avaliação e condução (07.200,
 07.201, 07.221 a 07.224, 07.227 a 07.229, 07.231).

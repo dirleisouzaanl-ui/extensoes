@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Mostra o texto integral de um ou mais modelos GESPRIJUD do Juizado Especial Cível.
+"""Mostra o texto integral de modelos GESPRIJUD do Juizado Especial Cível (faixa 200) e da
+Fazenda Pública (faixa 270).
 
 Uso:
   python3 scripts/modelo.py 07.214            # um modelo pelo código
   python3 scripts/modelo.py 02.226 09.235     # vários
   python3 scripts/modelo.py --busca "rosto dos autos"   # lista os modelos cujo título ou texto contém a expressão
-  python3 scripts/modelo.py --lista 08        # títulos de uma categoria
+  python3 scripts/modelo.py --lista 10        # títulos de uma categoria, nas duas competências
 
 O texto vem dos arquivos de consulta do GESPRIJUD (coleta em 30/12/2026); a versão
 vigente é sempre a do modelo de mesmo nome no PROJUDI.
@@ -16,17 +17,19 @@ import re
 import sys
 import unicodedata
 
-BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references", "modelos")
+REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "references")
+PASTAS = [("modelos", "JEC"), ("modelos-jefp", "JEFP")]
 
 
 def secoes():
-    for caminho in sorted(glob.glob(os.path.join(BASE, "*.md"))):
-        texto = open(caminho, encoding="utf-8").read()
-        for bloco in re.split(r"\n---\n\n(?=## )", texto)[1:]:
-            titulo = bloco.split("\n", 1)[0][3:].strip()
-            m = re.match(r"(\d\d\.\d{3}(?:\.\d{3})?)\s+(.*)", titulo)
-            codigo = m.group(1) if m else ""
-            yield codigo, titulo, bloco.rstrip(), os.path.basename(caminho)
+    for pasta, sigla in PASTAS:
+        for caminho in sorted(glob.glob(os.path.join(REF, pasta, "*.md"))):
+            texto = open(caminho, encoding="utf-8").read()
+            for bloco in re.split(r"\n---\n\n(?=## )", texto)[1:]:
+                titulo = bloco.split("\n", 1)[0][3:].strip()
+                m = re.match(r"(\d\d\.\d{3}(?:\.\d{3})?)\s+(.*)", titulo)
+                codigo = m.group(1) if m else ""
+                yield codigo, titulo, bloco.rstrip(), sigla + " " + os.path.basename(caminho)
 
 
 def sem_acento(s):
@@ -48,8 +51,8 @@ def main(args):
     if args[0] == "--lista":
         pref = args[1] if len(args) > 1 else ""
         for c, t, b, a in todas:
-            if a.startswith(pref):
-                print(t)
+            if a.split(" ", 1)[1].startswith(pref):
+                print(f"{t}   [{a.split(' ', 1)[0]}]")
         return 0
     falhou = 0
     for cod in args:
@@ -58,8 +61,8 @@ def main(args):
         if not hits:  # aceita código sem a variação (ex.: 02.202 -> 02.202.001 e .002)
             hits = [b for c, t, b, a in todas if c.startswith(cod + ".")]
         if not hits:
-            print(f"Código {cod} não encontrado no quadro do Juizado Especial Cível "
-                  f"(pode ser 'Modelo indisponível', de outra competência ou posterior à coleta).")
+            print(f"Código {cod} não encontrado nos quadros do Juizado Especial Cível e da Fazenda Pública "
+                  f"(pode ser 'Modelo indisponível', do Juizado Criminal ou posterior à coleta).")
             falhou = 1
         for b in hits:
             print(b + "\n")
