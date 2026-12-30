@@ -1,0 +1,6 @@
+schema_version: "1.1"
+name: confere-carta-contra-padrao
+expected_outcome: |
+  Identifica o 02.208 como modelo de referência e aponta as divergências: prazo sem 'dias úteis' e contado da juntada do AR em vez do recebimento; honorários de 10% que o padrão não prevê; 'embargos' condicionados à penhora onde o padrão fala em impugnação independentemente de penhora; assinatura do juiz onde o padrão é do servidor por ordem; ausência dos blocos de mudança de endereço e de dúvidas.
+context:
+  scaffold_script: place-files.sh
